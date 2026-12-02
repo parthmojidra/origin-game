@@ -45,3 +45,5 @@ Guest play needs nothing. When Origin goes online, Supabase accounts can be swit
 ## Data honesty
 
 Companies, funds, ETFs, prices and news are fictional and labelled as such. Government scheme rates are the ones notified for Oct–Dec 2026 (PPF 7.1%, NSC 7.7%, SCSS 8.2%, SSY 8.2%) and the EPF rate is the FY 2025-26 rate (8.25%), held constant inside the simulation. Origin Bank's FD, RD and loan rates are illustrative.
+
+## parth
