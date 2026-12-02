@@ -15,7 +15,7 @@ let entering = false;
 function hideBoot() { $('boot').classList.add('hide'); }
 
 function fatal(msg) {
-  document.body.insertAdjacentHTML('beforeend', `<div class="fatal"><div><div class="boot-logo" style="font-size:2rem">FIN<span>VORA</span></div><p class="muted" style="max-width:420px">${esc(msg)}</p><button class="fw-btn primary" onclick="location.reload()">Reload</button></div></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="fatal"><div><div class="boot-logo" style="font-size:2rem">ORI<span>GIN</span></div><p class="muted" style="max-width:420px">${esc(msg)}</p><button class="fw-btn primary" onclick="location.reload()">Reload</button></div></div>`);
 }
 
 async function enter(session, guestName) {
@@ -39,7 +39,7 @@ async function enter(session, guestName) {
     console.error(e);
     game = null;
     if (/WebGL/.test(e.message)) { auth.hide(); fatal(e.message); }
-    else auth.showError(`Could not start FinVora: ${e.message || e}`, () => { entering = false; enter(session); });
+    else auth.showError(`Could not start Origin: ${e.message || e}`, () => { entering = false; enter(session); });
   } finally {
     entering = false;
   }

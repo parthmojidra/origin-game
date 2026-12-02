@@ -8,7 +8,7 @@ export function fillText(text, ctx) {
   return text
     .replaceAll('{name}', ctx.firstName || 'friend')
     .replaceAll('{greeting}', ctx.greeting || 'Hello')
-    .replaceAll('{self}', ctx.self || 'a FinVora resident')
+    .replaceAll('{self}', ctx.self || 'a Origin resident')
     .replace(/\{npc:([a-z-]+)\}/g, (_, id) => (ctx.names && ctx.names[id]) || id);
 }
 

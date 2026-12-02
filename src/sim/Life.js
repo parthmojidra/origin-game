@@ -1,4 +1,4 @@
-// FinVora daily life: jobs and salary, banking (cards, UPI, credit score), bonds, gold, derivatives,
+// Origin daily life: jobs and salary, banking (cards, UPI, credit score), bonds, gold, derivatives,
 // insurance, property, tax filing, company results, IPOs, dividends, bills and fuel.
 //
 // These are methods mixed into Finance.prototype (see the bottom of Finance.js). All state lives in
@@ -59,7 +59,7 @@ export const COURSES = [
   { id: 'safety', title: 'Scams and Cyber Safety', reward: 2000, qs: [
     ['To RECEIVE money on UPI you need to enter your PIN…', ['Never', 'Always', 'Twice', 'Only at night'], 0],
     ['A bank will ask for your OTP on a phone call…', ['Never', 'Often', 'For KYC', 'For refunds'], 0],
-    ['A link "finvora-bank.secure-login.xyz" is most likely…', ['A phishing site', 'The real bank', 'A government site', 'Safe'], 0],
+    ['A link "origin-bank.secure-login.xyz" is most likely…', ['A phishing site', 'The real bank', 'A government site', 'Safe'], 0],
     ['"Guaranteed 5% a day" investment offers are…', ['Almost always scams', 'Normal returns', 'Regulated deposits', 'Government schemes'], 0],
     ['In India, report cyber fraud quickly by calling…', ['1930', '100100', '911', '1800 FREE CASH'], 0]] },
   { id: 'derivatives', title: 'Derivatives Risk', reward: 3000, qs: [
@@ -74,8 +74,8 @@ export const courseById = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 // Jobs (fictional employers). gross = monthly CTC-style gross salary. Basic is 50% of gross.
 export const JOBS = [
   { id: 'delivery', title: 'Delivery Partner', employer: 'ZipDrop (gig app)', gross: 26000, gig: true, needs: [], desc: 'Paid per delivery as a contractor. No PF, no TDS: you handle your own tax.' },
-  { id: 'retail', title: 'Store Associate', employer: 'FinVora SuperMart', gross: 22000, needs: [], desc: 'Entry-level salaried job with PF.' },
-  { id: 'teacher', title: 'School Teacher', employer: 'FinVora Public School', gross: 42000, needs: [], desc: 'Steady salary and PF.' },
+  { id: 'retail', title: 'Store Associate', employer: 'Origin SuperMart', gross: 22000, needs: [], desc: 'Entry-level salaried job with PF.' },
+  { id: 'teacher', title: 'School Teacher', employer: 'Origin Public School', gross: 42000, needs: [], desc: 'Steady salary and PF.' },
   { id: 'nurse', title: 'Staff Nurse', employer: 'Star Pharma Hospital', gross: 45000, needs: [], desc: 'Shift work, steady salary and PF.' },
   { id: 'bank', title: 'Bank Officer', employer: 'JP Mojidra Bank', gross: 52000, needs: ['banking'], desc: 'Needs the Banking and Credit certificate from the Academy counter in AccoFinTra Tower.' },
   { id: 'developer', title: 'Software Developer', employer: 'Mojidra Tech', gross: 110000, needs: ['money'], desc: 'High salary. Needs the Money Basics certificate.' },
@@ -98,14 +98,14 @@ export const TBILLS = [{ code: 'TB91', name: '91-day Treasury Bill', days: 91, s
 export const bondByCode = Object.fromEntries([...BONDS, ...TBILLS].map((b) => [b.code, b]));
 
 // Derivatives underlyings. Lot sizes are fixed when the game starts.
-export const FNO = [{ u: 'FV8', name: 'FinVora 8 Index', lot: 75, vol: 0.15, step: 100 },
+export const FNO = [{ u: 'FV8', name: 'Origin 8 Index', lot: 75, vol: 0.15, step: 100 },
   ...['AFT', 'JPM', 'MJDR', 'MMA'].map((s) => { const c = COMPANIES.find((x) => x.symbol === s); return { u: s, name: c.name, lot: Math.max(25, Math.round(500000 / c.price / 25) * 25), vol: c.vol, step: c.price > 1500 ? 50 : c.price > 500 ? 20 : 10 }; })];
 
 export const PROPERTIES = [
   { id: '1bhk', name: '1 BHK, Lakeview Residency', price: 4500000, rent: 22000, maint: 3000, area: 450 },
   { id: '2bhk', name: '2 BHK, Tower Heights', price: 9000000, rent: 38000, maint: 5000, area: 780 },
   { id: '3bhk', name: '3 BHK, Stadium View', price: 16500000, rent: 65000, maint: 8000, area: 1250 },
-  { id: 'shop', name: 'Shop unit, FinVora Bazaar', price: 6000000, rent: 32000, maint: 2500, area: 300 },
+  { id: 'shop', name: 'Shop unit, Origin Bazaar', price: 6000000, rent: 32000, maint: 2500, area: 300 },
 ];
 export const propById = Object.fromEntries(PROPERTIES.map((p) => [p.id, p]));
 export const HOME_LOAN = { rate: 0.085, maxMonths: 360 };
@@ -260,7 +260,7 @@ export const LIFE_METHODS = {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ', L = () => letters[Math.floor(this._rand() * letters.length)];
     const pan = `${L()}${L()}${L()}P${nm[0].toUpperCase().replace(/[^A-Z]/, 'X')}${String(1000 + Math.floor(this._rand() * 9000))}${L()}`;
     const handle = nm.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'player';
-    this.life.kyc = { name: nm, pan, upi: `${handle}@finvora`, date: this.date };
+    this.life.kyc = { name: nm, pan, upi: `${handle}@origin`, date: this.date };
     this._log({ type: 'kyc', name: 'Video KYC completed, UPI ID created', amount: 0, note: `Fictional PAN ${pan} and UPI ID ${this.life.kyc.upi}. Never type your real PAN or Aadhaar into a game.` });
     if (this.life.payMethod === 'debit') this.life.payMethod = 'upi';
   },
@@ -535,7 +535,7 @@ export const LIFE_METHODS = {
     if (!this.life.certs.derivatives) throw new FinError('Pass the Derivatives Risk course at the Academy counter in AccoFinTra Tower first. Brokers make you read a risk disclosure too.');
     const f = FNO.find((x) => x.u === u); if (!f) throw new FinError('Unknown contract.');
     if (!Number.isInteger(lots) || lots < 1 || lots > 10) throw new FinError('1 to 10 lots.');
-    if (type !== 'fut' && side !== 'long') throw new FinError('Selling options has unlimited risk and is not allowed in FinVora.');
+    if (type !== 'fut' && side !== 'long') throw new FinError('Selling options has unlimited risk and is not allowed in Origin.');
     const expiry = this.fnoExpiry(), price = this.fnoQuote(u, type, strike, expiry), units = f.lot * lots;
     let margin;
     if (type === 'fut') margin = this._debit(price * units * 0.15, 'futures margin');
@@ -682,16 +682,16 @@ export const LIFE_METHODS = {
     const R = this.life.reit, units = Math.floor(amount / R.price); if (units < 1) throw new FinError(`One unit costs ₹${R.price}.`);
     const amt = this._debit(units * R.price, 'REIT units'); R.lots.push({ date: this.date, qty: units, price: R.price });
     this._emit({ type: 'trade' });
-    return this._log({ type: 'reit-buy', asset: 'reit', code: 'FVREIT', name: 'FinVora Commercial REIT', qty: units, price: R.price, amount: -amt, flow: -amt, note: 'Owns rented office towers. Pays out most of its rent every quarter.' });
+    return this._log({ type: 'reit-buy', asset: 'reit', code: 'FVREIT', name: 'Origin Commercial REIT', qty: units, price: R.price, amount: -amt, flow: -amt, note: 'Owns rented office towers. Pays out most of its rent every quarter.' });
   },
   reitUnits() { return this.life.reit.lots.reduce((s, l) => s + l.qty, 0); },
   sellReit(units) {
     const R = this.life.reit; if (!Number.isInteger(units) || units < 1 || units > this.reitUnits()) throw new FinError(`You hold ${this.reitUnits()} units.`);
     let left = units, cost = 0; const used = [];
     while (left > 0) { const l = R.lots[0], t = Math.min(l.qty, left); cost += t * l.price; used.push({ ...l, qty: t }); l.qty -= t; left -= t; if (!l.qty) R.lots.shift(); }
-    const amt = r2(units * R.price); this._credit(amt); this._recordGain('FVREIT', 'FinVora Commercial REIT', used, R.price, 'reit');
+    const amt = r2(units * R.price); this._credit(amt); this._recordGain('FVREIT', 'Origin Commercial REIT', used, R.price, 'reit');
     this._emit({ type: 'trade' });
-    return this._log({ type: 'reit-sell', asset: 'reit', code: 'FVREIT', name: 'FinVora Commercial REIT', qty: units, price: R.price, amount: amt, flow: amt, pl: r2(amt - cost) });
+    return this._log({ type: 'reit-sell', asset: 'reit', code: 'FVREIT', name: 'Origin Commercial REIT', qty: units, price: R.price, amount: amt, flow: amt, pl: r2(amt - cost) });
   },
   _propDay(d, dom, mon) {
     const L = this.life;
@@ -717,7 +717,7 @@ export const LIFE_METHODS = {
   gymJoin(plan) {
     const p = GYM_PLANS[plan]; if (!p) throw new FinError('Unknown plan.');
     if (this.gymActive()) throw new FinError(`Your ${this.life.gym.planName} plan runs until ${this.life.gym.until}.`);
-    this._spend(p.price, `FinVora Fit ${p.name.toLowerCase()} membership`, { type: 'spend', asset: 'gym' });
+    this._spend(p.price, `Origin Fit ${p.name.toLowerCase()} membership`, { type: 'spend', asset: 'gym' });
     this.life.gym = { plan, planName: p.name, paid: p.price, since: this.date, until: addDays(this.date, p.days), visits: 0 };
     return this.life.gym;
   },
@@ -777,7 +777,7 @@ export const LIFE_METHODS = {
     const q = this.gadgetQuote(id), E = NO_COST_EMI;
     if (mode === 'full') { this._spend(q.full, `${q.g.name} (paid in full, ${E.cashDiscount * 100}% off)`, { type: 'spend', asset: 'shopping' }); return { paid: q.full }; }
     if (mode === 'emi') {
-      if (!this.life.card || this.life.card.status !== 'active') throw new FinError('No-cost EMI needs a credit card. Get one at FinVora Bank.');
+      if (!this.life.card || this.life.card.status !== 'active') throw new FinError('No-cost EMI needs a credit card. Get one at Origin Bank.');
       const upfront = r2(E.fee * (1 + E.gst) + q.gstOnInterest);
       this._spend(upfront, `No-cost EMI processing fee and GST for ${q.g.name}`, { method: 'card', type: 'spend', asset: 'shopping' });
       const loan = this._newLoan(q.g.price, 0, E.months, 'consumer');
@@ -850,7 +850,7 @@ export const LIFE_METHODS = {
     }
     if (dom === 20 && mon === 7) {
       const h = this.life.results.AFT, last = h[h.length - 1];
-      this.life.agm = { date: d, year: d.slice(0, 4), text: `Dear shareholders, AccoFinTra closed another year of steady growth. Our latest quarter brought revenue of ₹${Math.round(last.revenue).toLocaleString('en-IN')} crore and profit of ₹${Math.round(last.profit).toLocaleString('en-IN')} crore. We continue to invest in research, technology and financial education across FinVora, and we keep our balance sheet strong. Thank you for your trust. (Simulated letter from a fictional company.)` };
+      this.life.agm = { date: d, year: d.slice(0, 4), text: `Dear shareholders, AccoFinTra closed another year of steady growth. Our latest quarter brought revenue of ₹${Math.round(last.revenue).toLocaleString('en-IN')} crore and profit of ₹${Math.round(last.profit).toLocaleString('en-IN')} crore. We continue to invest in research, technology and financial education across Origin, and we keep our balance sheet strong. Thank you for your trust. (Simulated letter from a fictional company.)` };
       this._alert('AccoFinTra held its Annual General Meeting. Read the shareholder letter at AccoFinTra Tower.');
     }
   },
@@ -892,7 +892,7 @@ export const LIFE_METHODS = {
       const name = `${p} ${sec} Ltd`;
       if (!used.includes(name)) { used.push(name); if (used.length > 300) used.shift(); return { name, sector }; }
     }
-    return { name: `FinVora Listing ${used.length + 1} Ltd`, sector: 'Diversified' };
+    return { name: `Origin Listing ${used.length + 1} Ltd`, sector: 'Diversified' };
   },
   applyIPO(lots) {
     const I = this.life.ipo; if (!I || I.status !== 'open') throw new FinError('No IPO is open right now.');

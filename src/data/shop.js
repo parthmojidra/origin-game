@@ -1,4 +1,4 @@
-// FinVora showrooms. Brands and prices are fictional and illustrative (₹, ex-showroom style).
+// Origin showrooms. Brands and prices are fictional and illustrative (₹, ex-showroom style).
 // Running costs are rough monthly fuel/charging estimates for an average city driver.
 
 export const AFT_BLUE = 0x1800ad; // AccoFinTra brand blue, sampled from the logo
@@ -26,10 +26,10 @@ export const CARS = [
 
 // Fuel and charging (illustrative city prices). tank: litres, kg of CNG or kWh; eff: km per unit.
 export const FUEL = { petrol: { name: 'Petrol', unit: 'litre', price: 104 }, cng: { name: 'CNG', unit: 'kg', price: 77 }, ev: { name: 'Fast charging', unit: 'kWh', price: 22 } };
-// FinVora is a compact city: one metre driven in the game counts as this many metres of real driving.
+// Origin is a compact city: one metre driven in the game counts as this many metres of real driving.
 export const DRIVE_SCALE = 40;
 
-export const CAR_LOAN = { rate: 0.09, minDownPct: 10, minMonths: 12, maxMonths: 84 }; // FinVora Bank, illustrative
+export const CAR_LOAN = { rate: 0.09, minDownPct: 10, minMonths: 12, maxMonths: 84 }; // Origin Bank, illustrative
 export const INSURANCE_PCT = { default: 0.03, scooter: 0.025 }; // yearly premium as % of current value, illustrative
 
 /** Resale value: about 15% lost in year one, then 10% a year (a simple illustrative schedule). */

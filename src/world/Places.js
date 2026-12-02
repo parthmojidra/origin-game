@@ -19,7 +19,9 @@ export function buildPlaces() {
   // Old service building ids now point to spots around the city (their services moved into the tower).
   const spots = [[-15, 13, '+z'], [15, 13, '+z'], [0, 60, '+z'], [-16, 33, '-z'], [16, 33, '-z']];
   MOVED_TO_TOWER.forEach((id, i) => { const [x, z, side] = spots[i % spots.length]; add(id, x + (i % 3) - 1, z, side, 'AccoFinTra Plaza', 1.6, 'leisure'); });
-  DISTRICTS.residential.forEach(([bx, bz], i) => add(`home-${i}`, bx, bz + 16.5, '+z', 'Homes', 1.4, 'home'));
+  // nine home addresses spread over the residential blocks (front, back and side entrances)
+  const R = DISTRICTS.residential, SIDES = [[0, 16.5, '+z'], [0, -16.5, '-z'], [16.5, 0, '+x']];
+  for (let i = 0; i < 9; i++) { const [bx, bz] = R[i % R.length], [ox, oz, f] = SIDES[Math.floor(i / R.length) % 3]; add(`home-${i}`, bx + ox, bz + oz, f, 'Homes', 1.4, 'home'); }
   DISTRICTS.parks.forEach(([bx, bz], i) => add(`garden-${i}`, bx, bz + 8, '+z', 'Garden', 1.6, 'leisure'));
   DISTRICTS.business.forEach(([bx, bz], i) => add(`office-${i}`, bx, bz - 17.5, '-z', 'Business district', 1.6, 'work'));
   for (const [bx, bz] of DISTRICTS.bazaar) {

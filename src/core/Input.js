@@ -96,15 +96,14 @@ export class Input {
     ui.innerHTML = `
       <div class="joy-zone"><div class="joy-base idle" style="left:90px;bottom:0;top:auto"><div class="joy-knob"></div></div></div>
       <div class="touch-btns">
-        <button class="tbtn" data-a="jump" aria-label="Jump">JUMP</button>
-        <button class="tbtn" data-a="sprint" aria-label="Sprint">RUN</button>
-        <span></span>
-        <button class="tbtn big" data-a="interact" aria-label="Interact">TALK</button>
+        <button class="tbtn big act" data-a="interact" aria-label="Interact">TALK</button>
+        <button class="tbtn jump" data-a="jump" aria-label="Jump">JUMP</button>
+        <button class="tbtn run" data-a="sprint" aria-label="Sprint">RUN</button>
       </div>`;
     hudRoot.appendChild(ui);
     this.touchUI = ui;
     const zone = ui.querySelector('.joy-zone'), base = ui.querySelector('.joy-base'), knob = ui.querySelector('.joy-knob');
-    const rest = () => { base.style.left = '90px'; base.style.top = 'auto'; base.style.bottom = '40px'; base.style.marginTop = '0'; };
+    const rest = () => { base.style.left = 'calc(96px + var(--safe-left))'; base.style.top = 'auto'; base.style.bottom = 'calc(34px + var(--safe-bottom))'; base.style.marginTop = '0'; };
     rest();
     let jid = null, cx = 0, cy = 0;
     const R = 52;
@@ -136,9 +135,13 @@ export class Input {
     zone.addEventListener('pointerup', jend);
     zone.addEventListener('pointercancel', jend);
 
+    // A TALK tap can open a dialogue or panel right under the finger; swallow the click that follows the
+    // tap so it does not land on whatever just appeared there (it used to close dialogues instantly).
+    let guardUntil = 0;
+    document.addEventListener('click', (e) => { if (performance.now() < guardUntil && !e.target.closest?.('.tbtn')) { e.preventDefault(); e.stopPropagation(); } }, true);
     ui.querySelectorAll('.tbtn').forEach((btn) => {
       btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault(); e.stopPropagation();
+        e.preventDefault(); e.stopPropagation(); guardUntil = performance.now() + 450;
         const a = btn.dataset.a;
         if (a === 'sprint') { this.sprintToggle = !this.sprintToggle; btn.classList.toggle('on', this.sprintToggle); }
         else { this.pressed.add(a); if (a === 'jump') this.jumpDown = true; }

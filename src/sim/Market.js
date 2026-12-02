@@ -1,4 +1,4 @@
-// FICTIONAL SIMULATION. Every company, fund, ETF and price here is invented by FinVora and labelled
+// FICTIONAL SIMULATION. Every company, fund, ETF and price here is invented by Origin and labelled
 // as such in the UI. Nothing in this file is real market data.
 //
 // One step = one trading day. A common market factor drives all equities (with each instrument's beta),
@@ -20,7 +20,7 @@ const D = 1 / 252;
 
 // Fundamentals are fictional and used by the Research Centre. Figures in ₹ crore; shares in crore.
 export const COMPANIES = [
-  // AccoFinTra: the strongest business in FinVora. Higher, steadier long-run growth (alpha) but it can still fall.
+  // AccoFinTra: the strongest business in Origin. Higher, steadier long-run growth (alpha) but it can still fall.
   { symbol: 'AFT', name: 'AccoFinTra', sector: 'Financial Services', cap: 'Large cap', price: 1500, beta: 0.8, vol: 0.13, alpha: 0.06, shares: 70, revenue: 18000, profit: 3600, debtEquity: 0.1, divYield: 1.4 },
   { symbol: 'STR', name: 'Star Pharma', sector: 'Healthcare', cap: 'Large cap', price: 1286.0, beta: 0.7, vol: 0.18, shares: 68, revenue: 21400, profit: 3350, debtEquity: 0.1, divYield: 1.2 },
   { symbol: 'JPM', name: 'JP Mojidra Bank', sector: 'Banking', cap: 'Large cap', price: 742.2, beta: 1.05, vol: 0.16, shares: 150, revenue: 48000, profit: 9800, debtEquity: 0, divYield: 1.0 },
@@ -38,10 +38,10 @@ export const COMMODITIES = [
 ];
 
 export const ETFS = [
-  { symbol: 'FWIDX', name: 'FinVora Market Index ETF', tracks: 'index', ratio: 1 / 100, er: 0.0005, desc: 'Holds all 8 listed FinVora companies in proportion to their market value.' },
-  { symbol: 'FWGOLD', name: 'FinVora Gold ETF', tracks: 'GOLD', ratio: 1 / 100, er: 0.005, desc: 'Each unit tracks the simulated price of 0.01 g of gold.' },
-  { symbol: 'FWSILV', name: 'FinVora Silver ETF', tracks: 'SILVER', ratio: 1 / 1000, er: 0.005, desc: 'Each unit tracks the simulated price of 1 g of silver.' },
-  { symbol: 'FWLIQ', name: 'FinVora Liquid ETF', tracks: 'liquid', ratio: 1, er: 0.002, desc: 'Parks cash in very short-term debt; behaves almost like a savings account.' },
+  { symbol: 'FWIDX', name: 'Origin Market Index ETF', tracks: 'index', ratio: 1 / 100, er: 0.0005, desc: 'Holds all 8 listed Origin companies in proportion to their market value.' },
+  { symbol: 'FWGOLD', name: 'Origin Gold ETF', tracks: 'GOLD', ratio: 1 / 100, er: 0.005, desc: 'Each unit tracks the simulated price of 0.01 g of gold.' },
+  { symbol: 'FWSILV', name: 'Origin Silver ETF', tracks: 'SILVER', ratio: 1 / 1000, er: 0.005, desc: 'Each unit tracks the simulated price of 1 g of silver.' },
+  { symbol: 'FWLIQ', name: 'Origin Liquid ETF', tracks: 'liquid', ratio: 1, er: 0.002, desc: 'Parks cash in very short-term debt; behaves almost like a savings account.' },
 ];
 
 // Mutual funds. kind: equity | debt | hybrid | liquid | gold | intl. equityShare used for hybrids.

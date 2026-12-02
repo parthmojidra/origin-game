@@ -36,7 +36,7 @@ class NPC {
   }
 
   _makeLabel() {
-    const tex = labelTexture(this.def.name, this.def.hasName ? this.def.role : 'FinVora helper');
+    const tex = labelTexture(this.def.name, this.def.hasName ? this.def.role : 'Origin helper');
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
     sprite.scale.set(2.2, 0.62, 1);
     sprite.position.y = 2.45;

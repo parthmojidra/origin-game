@@ -5,6 +5,7 @@ import { formatINR } from '../config.js';
 import { GYM_PLANS, HOSPITAL, MEDICINES, DIPLOMAS, EDU_LOAN, GADGETS, NO_COST_EMI } from '../sim/Life.js';
 import { emi } from '../sim/Finance.js';
 import { act, live } from './svcutil.js';
+import { LINEUP, statusLabel } from '../data/lineup.js';
 
 const PAY = { upi: 'UPI', debit: 'Debit card', card: 'Credit card' };
 const note = (html) => `<div class="fw-msg info" style="margin-top:0">${html}</div>`;
@@ -65,9 +66,16 @@ function bookstore(ctx) {
 // ---------------------------------------------------------------- cinema
 function cinemaTickets(ctx) {
   return view(ctx, (node, render) => {
-    node.innerHTML = note('Cineplex FinVora (fictional films). Morning shows are cheaper than evening shows for the same film. All prices include GST.') + payLine(ctx);
-    node.appendChild(menu(ctx, [['The Last Sip · morning show', 180, 'Standard seat · 10:30 am'], ['Bull Run · evening show', 320, 'Standard seat · 6:45 pm'], ['Compound · recliner', 620, 'Recliner with blanket · 9:30 pm'], ['The EMI Trap · two tickets', 560, 'Standard seats · 4:00 pm']], render, 'Cineplex'));
-    node.appendChild(el(`<div><div class="section-h">Movie night maths</div>${habitBox('Two evening tickets and a combo every weekend (₹1,300)', 1300, 4.3)}</div>`));
+    const g = ctx.game, f = ctx.fin; if (g && !g.state.cinema) g.state.cinema = { tickets: {} }; const held = g ? g.state.cinema.tickets : {};
+    node.innerHTML = note('Cineplex Origin · all four screens are IMAX with Origin Surround 3D sound. A ticket is valid all day for that film: walk in, roam and sit in any free seat. Origin Money Shorts are animated finance-tip films, and every ticket is free.') + payLine(ctx) +
+      (LINEUP.length ? '' : `<div class="card-in"><b>Origin Money Shorts</b><div class="small muted">Short finance-tip films are coming to all four IMAX screens soon. Tickets go on sale here when they open.</div></div>`) +
+      `<div class="stack">${LINEUP.map((m, i) => { const has = held[m.id] === f.date; return `<div class="card-in"><div class="det-head"><div><div class="det-name">Screen ${i + 1} · ${esc(m.title)}</div><div class="small muted">Shows ${m.times.join(' · ')} · 36 second finance short, loops all day</div></div>${has ? '<span class="fw-chip green">Ticket for today</span>' : ''}</div>
+        ${has ? '' : `<div class="order-row" style="margin-top:.4rem">${m.price[0] ? `<button class="fw-btn sm" data-t="${m.id}:0">IMAX seat ${formatINR(m.price[0])}</button><button class="fw-btn sm green" data-t="${m.id}:1">IMAX recliner ${formatINR(m.price[1])}</button>` : `<button class="fw-btn sm green" data-t="${m.id}:0">Get free IMAX ticket</button>`}</div>`}</div>`; }).join('')}</div>`;
+    $$(node, '[data-t]').forEach((b) => b.addEventListener('click', () => {
+      const [id, k] = b.dataset.t.split(':'), m = LINEUP.find((x) => x.id === id), price = m.price[Number(k)];
+      if (price === 0 ? (g?.hud?.toast(`Free ticket for ${m.title}. Head to Screen ${LINEUP.indexOf(m) + 1}.`), true) : act(ctx, () => f.shop(`${m.title} ${k === '1' ? 'IMAX recliner' : 'IMAX'} ticket`, price), `Ticket booked for ${m.title}. Head to Screen ${LINEUP.indexOf(m) + 1}.`)) { held[id] = f.date; g?._persist?.(); g?._tutorialEvent?.('ticket'); render(); }
+    }));
+    node.appendChild(el(`<div><div class="section-h">Movie night maths</div>${habitBox('Two IMAX tickets and a combo every weekend (₹1,700)', 1700, 4.3)}</div>`));
   });
 }
 function cinemaSnacks(ctx) {
@@ -90,7 +98,7 @@ function restaurant(ctx) {
 function hospital(ctx) {
   return view(ctx, (node, render) => {
     const f = ctx.fin, pol = f.life.policies.find((p) => p.kind === 'health' && p.active);
-    node.innerHTML = note(`FinVora City Hospital (fictional, illustrative prices). ${pol ? `Your health policy ${pol.id} covers ₹${(pol.cover / 100000).toLocaleString('en-IN')} lakh a year (used ₹${Math.round(pol.used).toLocaleString('en-IN')}).` : 'You have no health insurance: every bill comes from your pocket. Buy cover at the Insurance tab here or in AccoFinTra Tower.'}`) +
+    node.innerHTML = note(`Origin City Hospital (fictional, illustrative prices). ${pol ? `Your health policy ${pol.id} covers ₹${(pol.cover / 100000).toLocaleString('en-IN')} lakh a year (used ₹${Math.round(pol.used).toLocaleString('en-IN')}).` : 'You have no health insurance: every bill comes from your pocket. Buy cover at the Insurance tab here or in AccoFinTra Tower.'}`) +
       `<div class="stack">${Object.entries(HOSPITAL).map(([k, h]) => `<div class="card-in"><div class="det-head"><div><div class="det-name">${esc(h.name)}</div><div class="small muted">${esc(h.note)}</div></div><div class="r mono">${formatINR(h.price)}</div></div><button class="fw-btn sm" data-h="${k}" style="margin-top:.4rem">Book</button></div>`).join('')}</div>
       <div class="small muted" style="margin-top:.5rem">Cashless claims: show your policy at a network hospital and the insurer pays the hospital directly. Elsewhere you pay first and claim back.</div>`;
     $$(node, '[data-h]').forEach((b) => b.addEventListener('click', () => act(ctx, () => f.hospitalVisit(b.dataset.h), (r) => (r.covered ? `Bill ${formatINR(r.bill)}: insurance paid ${formatINR(r.covered)}, you paid ${formatINR(r.paid)}` : `Bill ${formatINR(r.bill)} paid by you (${r.why})`)) && render()));
@@ -109,7 +117,7 @@ function pharmacy(ctx) {
 function school(ctx) {
   return view(ctx, (node, render) => {
     const f = ctx.fin, mine = f.life.diplomas;
-    node.innerHTML = note(`FinVora Public School and College (fictional) runs evening courses for working adults. Pay the fee upfront or take an education loan at ${(EDU_LOAN.rate * 100).toFixed(1)}% for ${EDU_LOAN.months} months. Under the old tax regime, education-loan interest is deductible (Section 80E) for up to 8 years.`) +
+    node.innerHTML = note(`Origin Public School and College (fictional) runs evening courses for working adults. Pay the fee upfront or take an education loan at ${(EDU_LOAN.rate * 100).toFixed(1)}% for ${EDU_LOAN.months} months. Under the old tax regime, education-loan interest is deductible (Section 80E) for up to 8 years.`) +
       `<div class="stack">${DIPLOMAS.map((d) => { const on = mine.find((x) => x.id === d.id); const e = emi(d.fee, EDU_LOAN.rate, EDU_LOAN.months); return `<div class="card-in">
         <div class="det-head"><div><div class="det-name">${esc(d.name)}</div><div class="small muted">${esc(d.skill)} · ${d.months} months</div></div><div class="r mono">${formatINR(d.fee)}</div></div>
         ${on ? `<div class="holding">Enrolled ${on.start} · finishes ${on.ends}${on.loan ? ` · loan ${on.loan}` : ''}</div>` : `<div class="small muted">Loan: EMI ${formatINR(e)} × ${EDU_LOAN.months} = ${formatINR(e * EDU_LOAN.months)} (interest ${formatINR(e * EDU_LOAN.months - d.fee)})</div>
@@ -123,13 +131,13 @@ function school(ctx) {
 function gym(ctx) {
   return view(ctx, (node, render) => {
     const f = ctx.fin, g = f.life.gym, on = f.gymActive();
-    node.innerHTML = note('FinVora Fit (fictional). The annual plan looks cheapest per month, but the real price is cost per visit: a plan you stop using is the most expensive one.') +
+    node.innerHTML = note('Origin Fit (fictional). The annual plan looks cheapest per month, but the real price is cost per visit: a plan you stop using is the most expensive one.') +
       (on ? `<div class="card-in"><div class="det-head"><div><div class="det-name">${esc(g.planName)} member</div><div class="small muted">Valid until ${g.until} · paid ${formatINR(g.paid)}</div></div><div class="r"><div class="mono big">${g.visits}</div><div class="small muted">visits</div></div></div>
         <div class="small" style="margin:.3rem 0">Cost per visit so far: <b>${g.visits ? formatINR(g.paid / g.visits) : formatINR(g.paid)}</b></div><button class="fw-btn green" data-visit>Work out today</button></div>` : '') +
       `<div class="section-h">Plans</div><div class="grid-3">${Object.entries(GYM_PLANS).map(([k, p]) => `<div class="card-in"><b>${p.name}</b><div class="mono">${formatINR(p.price)}</div><div class="small muted">${formatINR(p.price / (p.days / 30.4))} a month</div><button class="fw-btn sm block" data-plan="${k}" ${on ? 'disabled' : ''}>Join</button></div>`).join('')}</div>
       <div class="small muted" style="margin-top:.5rem">Free option: the open-air gym and jogging track in Central Park.</div>`;
     $(node, '[data-visit]')?.addEventListener('click', () => act(ctx, () => f.gymVisit(), (c) => `Workout logged. Cost per visit now ${formatINR(c)}`) && render());
-    $$(node, '[data-plan]').forEach((b) => b.addEventListener('click', () => act(ctx, () => f.gymJoin(b.dataset.plan), 'Welcome to FinVora Fit!') && render()));
+    $$(node, '[data-plan]').forEach((b) => b.addEventListener('click', () => act(ctx, () => f.gymJoin(b.dataset.plan), 'Welcome to Origin Fit!') && render()));
   });
 }
 

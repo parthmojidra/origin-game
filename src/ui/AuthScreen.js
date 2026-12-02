@@ -29,10 +29,11 @@ export class AuthScreen {
     this.root.innerHTML = '';
     const n = el(`<div class="auth"><div class="auth-grid"></div><div class="fw-card auth-panel">
       <div class="auth-kicker">AccoFinTra presents</div>
-      <div class="auth-title">WELCOME TO FIN<span style="color:var(--fw-gold)">VORA</span></div>
+      <div class="auth-title small-title">WELCOME TO ORIGIN</div>
+      <div class="origin-logo" role="img" aria-label="ORIGIN"></div>
       <p class="auth-sub">Enter the World of Finance.</p>
       <div data-body></div>
-      <div class="auth-foot">An educational 3D simulation. Every rupee in FinVora is virtual money for learning. Nothing here is financial advice.</div>
+      <div class="auth-foot">An educational 3D simulation. Every rupee in Origin is virtual money for learning. Nothing here is financial advice.</div>
     </div></div>`);
     $(n, '[data-body]').appendChild(body);
     this.root.appendChild(n);
@@ -157,7 +158,7 @@ export class AuthScreen {
   /** Shown after clicking the email reset link (Supabase PASSWORD_RECOVERY event). */
   showReset(onDone) {
     const f = el(`<form novalidate>
-      <p style="margin-top:0">Choose a new password for your FinVora account.</p>
+      <p style="margin-top:0">Choose a new password for your Origin account.</p>
       <label class="fw-label" for="n-pw">New password</label><input class="fw-input" id="n-pw" type="password" autocomplete="new-password" required>
       <label class="fw-label" for="n-pw2">Confirm new password</label><input class="fw-input" id="n-pw2" type="password" autocomplete="new-password" required>
       <div data-msg></div>

@@ -3,18 +3,20 @@ import { formatINR } from '../config.js';
 import { KEY_NPCS, npcById } from '../data/npcs.js';
 import { carById, clothById, SKIN_TONES, HAIR_COLORS, HAIR_STYLES, BODY_FORMS, BUILDS, HEIGHTS, FACIAL } from '../data/shop.js';
 import { BUILDINGS } from '../data/buildings.js';
+import { chatView } from './AIChat.js';
+import { NPC_NAMES } from '../data/npcNames.js';
 
-// The in-game FinVora phone: Map, Wallet, Avatar, Garage, Messages, Contacts.
+// The in-game Origin phone: Map, Wallet, Avatar, Garage, Messages, Contacts.
 // Opened from the HUD phone button or the T key. Rendered inside a Panels modal.
 
 const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
 const APPS = [
   ['map', 'Map', '🗺'], ['wallet', 'Wallet', '₹'], ['avatar', 'Avatar', '☺'],
-  ['garage', 'Garage', '🚗'], ['messages', 'Messages', '✉'], ['contacts', 'Contacts', '☎'], ['rides', 'Rides', '🛺'],
+  ['garage', 'Garage', '🚗'], ['messages', 'Messages', '✉'], ['contacts', 'Contacts', '☎'], ['rides', 'Rides', '🛺'], ['ask', `Ask ${NPC_NAMES['financial-expert'] || 'Parth'}`, '💬'],
 ];
 
 export function openPhone(panels, g, startApp = null) {
-  const inner = el(`<div class="phone"><div class="phone-bar"><span data-time></span><b>FIN<span style="color:var(--fw-gold)">VORA</span></b><button class="close-x sm" data-close aria-label="Put phone away">✕</button></div><div class="phone-screen" data-screen></div></div>`);
+  const inner = el(`<div class="phone"><div class="phone-bar"><span data-time></span><span class="origin-logo" role="img" aria-label="ORIGIN"></span><button class="close-x sm" data-close aria-label="Put phone away">✕</button></div><div class="phone-screen" data-screen></div></div>`);
   const m = panels._modal(inner, { narrow: true, onClose: () => g.onPhoneClosed() });
   m.back.querySelector('.panel').classList.add('phone-panel');
   const screen = $(inner, '[data-screen]');
@@ -39,7 +41,15 @@ export function openPhone(panels, g, startApp = null) {
     if (app === 'messages') return messages();
     if (app === 'contacts') return contacts();
     if (app === 'rides') return rides();
+    if (app === 'ask') return ask();
   };
+
+  function ask() {
+    screen.innerHTML = head(`Ask ${NPC_NAMES['financial-expert'] || 'Parth'}`);
+    bindHome();
+    const v = chatView({ fin: g.fin, game: g }, { compact: true });
+    screen.appendChild(v.node);
+  }
 
   function rides() {
     const dests = BUILDINGS.map((b) => ({ b, q: g.rideQuote(b.id) })).filter((x) => x.q && x.q.path.length > 1);
@@ -91,7 +101,7 @@ export function openPhone(panels, g, startApp = null) {
     const list = g.state.messages.slice().reverse();
     list.forEach((x) => (x.read = true));
     screen.innerHTML = `${head('Messages')}${list.length ? list.map((x) => {
-      const who = x.scam ? x.sender : (npcById[x.from]?.name || 'FinVora');
+      const who = x.scam ? x.sender : (npcById[x.from]?.name || 'Origin');
       return `<div class="msg ${x.scam ? 'scamish' : ''}"><div class="msg-top"><b>${esc(who)}</b><span class="small muted">${esc(x.date)}</span></div><div>${esc(x.text)}</div>
         ${x.scam && !x.answered ? `<div class="order-row"><button class="fw-btn sm" data-rep="${x.id}">Report as scam</button><button class="fw-btn sm ghost" data-open="${x.id}">Open the link</button></div>` : ''}
         ${x.scam && x.answered ? `<div class="small ${x.correct ? 'up' : 'down'}">${x.correct ? 'Reported. Well spotted.' : 'That was a scam.'} ${esc(x.why)}</div>` : ''}</div>`;

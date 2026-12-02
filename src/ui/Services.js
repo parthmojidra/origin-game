@@ -10,6 +10,7 @@ import { emiOf } from '../sim/calculators.js';
 import { SIM_NOTE, cls, num, act, live } from './svcutil.js';
 import { LIFE_FACTORIES, LIFE_TITLES } from './LifeServices.js';
 import { CITY_FACTORIES, CITY_TITLES } from './CityServices.js';
+import { chatView } from './AIChat.js';
 export { SIM_NOTE };
 
 // Working features inside buildings. Each factory returns { title, node, destroy }.
@@ -30,7 +31,7 @@ export const SERVICE_TITLES = {
   'trade-stocks': 'Trade shares', 'trade-etfs': 'Trade ETFs', 'market-board': 'Market board', 'commodity-board': 'Commodity prices',
   'company-research': 'Company research', 'mf-invest': 'Invest in funds', 'mf-sip': 'SIPs', 'bank-deposits': 'FDs and RDs', 'bank-loans': 'Loans',
   'interest-wall': 'Interest Wall', 'doubling-lab': 'Doubling Lab', journal: 'Knowledge Journal', 'govt-schemes': 'Small savings schemes', nps: 'NPS',
-  ...LIFE_TITLES, ...CITY_TITLES, 'holding-periods': 'Holding period checker', 'car-showroom': 'Vehicles', 'clothing-store': 'Clothing and accessories', 'scam-lab': 'Scam-spotting lab', 'all-calcs': 'All calculators',
+  ...LIFE_TITLES, ...CITY_TITLES, 'ai-chat': 'Ask Parth (AI)', 'holding-periods': 'Holding period checker', 'car-showroom': 'Vehicles', 'clothing-store': 'Clothing and accessories', 'scam-lab': 'Scam-spotting lab', 'all-calcs': 'All calculators',
 };
 export const serviceTitle = (id) => (id.startsWith('calc:') ? calcById[id.slice(5)]?.title : SERVICE_TITLES[id]) || id;
 
@@ -126,7 +127,7 @@ function sipService(ctx) {
 // ---------------------------------------------------------------- bank
 function depositsService(ctx) {
   const node = el(`<div>
-    <div class="muted small">FinVora Bank is fictional; its rates are illustrative, not any real bank's.</div>
+    <div class="muted small">Origin Bank is fictional; its rates are illustrative, not any real bank's.</div>
     <div class="tbl-wrap"><table class="board"><thead><tr><th>Tenure</th>${FD_SLABS.map((s) => `<th class="r">${s.minM}–${s.maxM} m</th>`).join('')}</tr></thead><tbody><tr><td>Rate p.a.</td>${FD_SLABS.map((s) => `<td class="r">${(s.rate * 100).toFixed(2)}%</td>`).join('')}</tr></tbody></table></div>
     <div class="two">
       <div class="card-in"><div class="section-h" style="margin-top:0">Open a fixed deposit</div>
@@ -164,7 +165,7 @@ function depositsService(ctx) {
 
 function loansService(ctx) {
   const node = el(`<div>
-    <div class="fw-msg info" style="margin-top:0">Borrowing is optional. Here you can see exactly what a loan costs before you ever take a real one. Your rate depends on your credit score: ${ctx.fin.loanRateFor() === null ? 'currently declined (score below 600)' : `${(ctx.fin.loanRateFor() * 100).toFixed(1)}% a year`} (FinVora Bank, illustrative).</div>
+    <div class="fw-msg info" style="margin-top:0">Borrowing is optional. Here you can see exactly what a loan costs before you ever take a real one. Your rate depends on your credit score: ${ctx.fin.loanRateFor() === null ? 'currently declined (score below 600)' : `${(ctx.fin.loanRateFor() * 100).toFixed(1)}% a year`} (Origin Bank, illustrative).</div>
     <div class="two"><div class="card-in">
       <label class="fw-label">Loan amount (₹10,000 – ₹5,00,000)</label><input class="fw-input" id="ln-a" type="number" min="10000" max="500000" step="5000" value="100000" inputmode="numeric">
       <label class="fw-label">Tenure (6 – 60 months)</label><input class="fw-input" id="ln-m" type="number" min="6" max="60" value="24" inputmode="numeric">
@@ -201,7 +202,7 @@ function schemesService(ctx) {
   const node = el('<div></div>');
   const render = () => {
     const f = ctx.fin, fy = fyOf(f.date);
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Rates notified by the Ministry of Finance for the ${RATES.asOf}: PPF ${(RATES.ppf * 100).toFixed(1)}%, NSC ${(RATES.nsc * 100).toFixed(1)}%, SCSS ${(RATES.scss * 100).toFixed(1)}%, Sukanya Samriddhi ${(RATES.ssy * 100).toFixed(1)}%. Real rates are reviewed every quarter; FinVora holds them constant (assumption).</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Rates notified by the Ministry of Finance for the ${RATES.asOf}: PPF ${(RATES.ppf * 100).toFixed(1)}%, NSC ${(RATES.nsc * 100).toFixed(1)}%, SCSS ${(RATES.scss * 100).toFixed(1)}%, Sukanya Samriddhi ${(RATES.ssy * 100).toFixed(1)}%. Real rates are reviewed every quarter; Origin holds them constant (assumption).</div>
       <div data-age></div>
       <div class="two">
         <div class="card-in"><div class="section-h" style="margin-top:0">PPF · Public Provident Fund</div>
@@ -257,7 +258,7 @@ function marketBoard(ctx) {
   const node = el(`<div>${SIM_NOTE}<div data-idx></div><div class="tbl-wrap"><table class="board"><thead><tr><th>Symbol</th><th>Company</th><th class="r">Price</th><th class="r">Day</th><th>30 days</th></tr></thead><tbody></tbody></table></div><div class="section-h">Latest simulated news</div><div data-news></div></div>`);
   const render = () => {
     const m = ctx.fin.market, ih = m.indexHist;
-    $(node, '[data-idx]').innerHTML = `<div class="det-head"><div><div class="det-name">FinVora Market Index</div><div class="small muted">All 8 companies, weighted by market value</div></div><div class="r"><div class="mono big">${fmtNum(ih[ih.length - 1])}</div><div class="small ${cls(retOver(ih, 1) || 0)}">${fmtPct(retOver(ih, 1) || 0)}</div></div></div>${lineChart([['Index', ih]], { height: 100, money: false })}`;
+    $(node, '[data-idx]').innerHTML = `<div class="det-head"><div><div class="det-name">Origin Market Index</div><div class="small muted">All 8 companies, weighted by market value</div></div><div class="r"><div class="mono big">${fmtNum(ih[ih.length - 1])}</div><div class="small ${cls(retOver(ih, 1) || 0)}">${fmtPct(retOver(ih, 1) || 0)}</div></div></div>${lineChart([['Index', ih]], { height: 100, money: false })}`;
     $(node, 'tbody').innerHTML = COMPANIES.map((c) => { const s = m.stocks.find((x) => x.symbol === c.symbol), ch = pct(s.price, s.prev); return `<tr><td><b>${c.symbol}</b></td><td>${esc(c.name)}</td><td class="r">${fmtNum(s.price)}</td><td class="r ${cls(ch)}">${fmtPct(ch)}</td><td>${spark(s.hist.slice(-30), s.price >= s.hist[Math.max(0, s.hist.length - 30)])}</td></tr>`; }).join('');
     $(node, '[data-news]').innerHTML = m.news.length ? m.news.slice(-6).reverse().map((n) => `<div class="news"><span class="muted small">${n.date}</span> ${esc(n.text)} <span class="${cls(n.move)}">${fmtPct(n.move * 100, 1)}</span></div>`).join('') : '<div class="muted">No headlines yet. Time moves one simulated day about every 20 seconds.</div>';
   };
@@ -305,7 +306,7 @@ function holdingPeriods(ctx) {
         rows.push(`<tr><td><b>${code}</b></td><td>${l.date}</td><td class="r">${days}</td><td class="r ${cls(gain)}">${formatINR(gain)}</td><td>${equity ? (days > 365 ? '<span class="fw-chip green">Long term</span>' : `<span class="fw-chip">Short term · ${366 - days} days to long term</span>`) : '<span class="muted small">Different rules, ask the Tax Consultant</span>'}</td></tr>`);
       }
     }
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Listed shares and equity funds held over 12 months: long-term gains above ₹1.25 lakh a year taxed at 12.5%. Held 12 months or less: short-term gains taxed at 20%. Budget 2026 kept these rates for FY 2026-27. FinVora money is virtual, so nothing here is actually taxed.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Listed shares and equity funds held over 12 months: long-term gains above ₹1.25 lakh a year taxed at 12.5%. Held 12 months or less: short-term gains taxed at 20%. Budget 2026 kept these rates for FY 2026-27. Origin money is virtual, so nothing here is actually taxed.</div>
       ${rows.length ? `<div class="tbl-wrap"><table class="board"><thead><tr><th>Code</th><th>Bought</th><th class="r">Days held</th><th class="r">Unrealised gain</th><th>Status</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<div class="muted">You have no holdings yet. Buy shares at the Stock Exchange or funds at the Mutual Funds counter in AccoFinTra Tower.</div>'}`;
   };
   render();
@@ -340,7 +341,7 @@ function scamLab(ctx) {
 
 function journalService(ctx) {
   const items = ctx.journal();
-  return { node: el(`<div><p class="muted" style="margin-top:0">${items.length} ideas collected from conversations around FinVora.</p>${items.length ? items.slice().reverse().map((x) => `<div class="journal-item"><b>${esc(x.title)}</b><div class="small">${esc(x.summary)}</div><div class="muted small">From ${esc(x.from)}</div></div>`).join('') : '<div class="journal-item">Nothing yet. Talk to anyone with a name tag.</div>'}</div>`), destroy() {} };
+  return { node: el(`<div><p class="muted" style="margin-top:0">${items.length} ideas collected from conversations around Origin.</p>${items.length ? items.slice().reverse().map((x) => `<div class="journal-item"><b>${esc(x.title)}</b><div class="small">${esc(x.summary)}</div><div class="muted small">From ${esc(x.from)}</div></div>`).join('') : '<div class="journal-item">Nothing yet. Talk to anyone with a name tag.</div>'}</div>`), destroy() {} };
 }
 
 // ---------------------------------------------------------------- calculators
@@ -465,6 +466,7 @@ function clothingStore(ctx) {
 const FACTORIES = {
   ...LIFE_FACTORIES,
   ...CITY_FACTORIES,
+  'ai-chat': (ctx) => chatView(ctx),
   'car-showroom': carShowroom,
   'clothing-store': clothingStore,
   'trade-stocks': (ctx) => tradeList(ctx, 'stock'),

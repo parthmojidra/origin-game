@@ -6,7 +6,7 @@ export class CollisionWorld {
     this.boxes = []; // {minX,maxX,minZ,maxZ,h}
     this.circles = []; // {x,z,r}
     this.spheres = []; // camera-only occluders (tree crowns) {x,y,z,r}
-    this.bound = bound;
+    this.bound = bound; this.boundZ = bound;
     this.cellSize = 20;
     this.grid = new Map();
   }
@@ -87,9 +87,9 @@ export class CollisionWorld {
       }
       if (!moved) break;
     }
-    const B = this.bound - r;
+    const B = this.bound - r, BZ = this.boundZ - r;
     if (pos.x < -B) { pos.x = -B; hit = true; } if (pos.x > B) { pos.x = B; hit = true; }
-    if (pos.z < -B) { pos.z = -B; hit = true; } if (pos.z > B) { pos.z = B; hit = true; }
+    if (pos.z < -BZ) { pos.z = -BZ; hit = true; } if (pos.z > BZ) { pos.z = BZ; hit = true; }
     return hit;
   }
 

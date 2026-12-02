@@ -1,4 +1,4 @@
-// FinVora residents. Names come from NPC_NAMES (data/npcNames.js); until a name is set the
+// Origin residents. Names come from NPC_NAMES (data/npcNames.js); until a name is set the
 // role title is shown. Movement patterns:
 //   routine  – follows an hourly schedule (home → office → lunch → office → evening → home)
 //   circuit  – loops through places with short stops (hurried)
@@ -40,7 +40,7 @@ const RAW = [
     look: { skin: 0x9c6844, shirt: 0x58c48b, pants: 0x3a3f46, hair: 0x0f0c0a, hairStyle: 'short', accessory: 'cap' } },
   { id: 'fund-manager', role: 'Fund Manager', office: 'plaza-b', spawn: 'plaza-b', partner: 'financial-expert', speed: 1.25, pattern: 'routine', routine: [{ from: 0, place: 'plaza-b' }],
     look: { skin: 0xc8916a, shirt: 0x7a1f3d, pants: 0x7a1f3d, hair: 0x1a120c, hairStyle: 'long', top: 'saree', accessory: 'badge', accs: ['badge'] } },
-  { id: 'analyst', role: 'Financial Analyst', office: 'accofintra-hq', speed: 1.4, pattern: 'routine', routine: workday('accofintra-hq', 'home-4', 'bazaar-n', 'stock-exchange'),
+  { id: 'analyst', role: 'Financial Analyst', office: 'bank', speed: 1.4, pattern: 'routine', routine: workday('bank', 'home-4', 'bazaar-n', 'stock-exchange'),
     look: { skin: 0xd1a27c, shirt: 0x5aa9e6, pants: 0x2b2f38, hair: 0x18110b, hairStyle: 'long', accessory: 'glasses' } },
   { id: 'etf-specialist', role: 'ETF and Index Specialist', office: 'accofintra-hq', speed: 1.35, pattern: 'routine', routine: workday('accofintra-hq', 'home-1', 'park-n', 'commodities'),
     look: { skin: 0xa0704c, shirt: 0xd4a846, pants: 0x262a31, hair: 0x15100c, hairStyle: 'short', accessory: 'badge' } },
@@ -92,7 +92,7 @@ export const CITIZEN_LINES = [
   'The Academy counter in AccoFinTra Tower is free to walk into. The Professor explains things simply.',
   'Somebody told me FDs and shares are the same. They really are not.',
   'I check whether an adviser is SEBI-registered before I listen to them.',
-  'Busy day at the Exchange. Remember, every price in FinVora is simulated.',
+  'Busy day at the Exchange. Remember, every price in Origin is simulated.',
   'I learned the hard way: paying only the minimum on a credit card is expensive.',
   'The Calculators counter in AccoFinTra Tower on the west side has every calculator you could want.',
   'My SIP runs on the 5th of every month. I barely notice it any more.',

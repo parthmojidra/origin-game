@@ -20,7 +20,7 @@ export class GPS {
   constructor(scene, nav) {
     this.nav = nav;
     this.route = null;
-    this.mat = new THREE.MeshBasicMaterial({ color: 0xf0c868, transparent: true, opacity: 0.55, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    this.mat = new THREE.MeshBasicMaterial({ color: 0x8fcbff, transparent: true, opacity: 0.55, depthWrite: false, fog: false, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.renderOrder = 2; this.mesh.frustumCulled = false;
     scene.add(this.mesh);

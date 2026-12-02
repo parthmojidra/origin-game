@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CollisionWorld } from './Collision.js';
+import { LINEUP, statusLabel } from '../data/lineup.js';
+import { posterImg } from './CityExtras.js';
 import { createCharacter, animateCharacter } from '../entities/Character.js';
 import { signTexture, labelTexture } from '../utils/textures.js';
 import { INTERIORS, COLLEAGUE_LOOKS, onDuty } from '../data/interiors.js';
@@ -20,6 +22,7 @@ const THEMES = {
   tower: { floor: 0xe9e4da, floorRough: 0.18, wall: 0x2b2f36, wainscot: 0x8a6440, ceiling: 0xf4f1ea, desk: 0xf2efe8, deskTrim: 0xd4a846, light: 0xfff4de, bg: 0x1a1c20 },
   bank: { floor: 0xdcd3c2, floorRough: 0.22, wall: 0xf0e8d8, wainscot: 0x5b3a22, ceiling: 0xfaf6ee, desk: 0x5b3a22, deskTrim: 0x2fbf71, light: 0xfff1d6, bg: 0x2a241c },
   exchange: { floor: 0x1d222b, floorRough: 0.3, wall: 0x141a24, wainscot: 0x0b0e13, ceiling: 0x1a1f28, desk: 0x2a313d, deskTrim: 0xd4a846, light: 0xdfe9ff, bg: 0x07090c },
+  calc: { floor: 0xeceae4, floorRough: 0.2, wall: 0x20252d, wainscot: 0xd4a846, ceiling: 0xf7f5ef, desk: 0xffffff, deskTrim: 0xf0c868, light: 0xfff6e6, bg: 0x14171c },
   mall: { floor: 0xf1ede6, floorRough: 0.12, wall: 0xe8e3da, wainscot: 0xcfc8bb, ceiling: 0xfbfaf7, desk: 0xffffff, deskTrim: 0x5aa9e6, light: 0xfff6e6, bg: 0x1d2026 },
   cinema: { floor: 0x2a1c22, floorRough: 0.6, wall: 0x1a1418, wainscot: 0x3a1e26, ceiling: 0x120e10, desk: 0x2b1f24, deskTrim: 0xe5534b, light: 0xffd9b0, bg: 0x070506 },
   home: { floor: 0xb8875a, floorRough: 0.45, wall: 0xf3ede2, wainscot: 0xe0d5c2, ceiling: 0xfbf8f2, desk: 0x8a6440, deskTrim: 0xb5563c, light: 0xffe9c8, bg: 0x241c14 },
@@ -50,7 +53,7 @@ export class Interior {
     if (key === 'tower') this._towerDecor();
     if (key === 'bank') this._bankDecor();
     if (key === 'exchange') this._exchangeDecor();
-    if (key === 'mall') this._mallDecor();
+    if (key === 'calc') this._calcDecor();
     if (key === 'cinema') this._cinemaDecor();
     this.spots.push({ kind: 'exit', x: 0, z: d / 2 - 1.2, label: `Leave ${this.building.name}`, sub: 'Back to the city' });
     this.update(0, 10, 0);
@@ -95,7 +98,8 @@ export class Interior {
 
   // ---------------------------------------------------------------- counters with staff
   _counters() {
-    const { w, d } = this.def, list = this.def.counters, t = this.theme;
+    const { w, d } = this.def, t = this.theme;
+    const list = this.def.counters.filter((c) => !c.cabin), cabins = this.def.counters.filter((c) => c.cabin);
     const slots = [];
     if (this.key === 'tower') {
       const north = list.slice(0, 6), east = list.slice(6, 11), west = list.slice(11);
@@ -112,12 +116,23 @@ export class Interior {
       slots.push({ c: list[2], x: w / 2 - 4.2, z: 2, yaw: -Math.PI / 2 }, { c: list[4], x: -w / 2 + 1.7, z: 4, yaw: Math.PI / 2 });
     } else if (this.key === 'cinema') {
       list.forEach((c, i) => slots.push({ c, x: -9 + i * 18, z: -d / 2 + 1.7, yaw: 0 }));
+    } else if (this.key === 'calc') {
+      // four on the back wall, two on each side wall
+      list.slice(0, 4).forEach((c, i) => slots.push({ c, x: -15 + i * 10, z: -d / 2 + 1.7, yaw: 0 }));
+      list.slice(4, 6).forEach((c, i) => slots.push({ c, x: w / 2 - 1.7, z: -3 + i * 8, yaw: -Math.PI / 2 }));
+      list.slice(6, 8).forEach((c, i) => slots.push({ c, x: -w / 2 + 1.7, z: -3 + i * 8, yaw: Math.PI / 2 }));
     }
+    // private cabins: tower on the south wall either side of the entrance, bank on the side walls
+    if (this.key === 'tower') cabins.forEach((c, i) => slots.push({ c, x: (i ? 1 : -1) * (w / 2 - 6), z: d / 2 - 1.7, yaw: Math.PI }));
+    if (this.key === 'bank') cabins.forEach((c, i) => slots.push({ c, x: (i ? 1 : -1) * (w / 2 - 1.7), z: i ? -3 : 0, yaw: i ? -Math.PI / 2 : Math.PI / 2 }));
     const deskM = new THREE.MeshStandardMaterial({ color: t.desk, roughness: 0.35, metalness: 0.05 });
     const glassM = new THREE.MeshLambertMaterial({ color: 0xcfe3ee, transparent: true, opacity: 0.25, depthWrite: false });
     slots.forEach(({ c, x, z, yaw }, i) => {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; this.scene.add(g);
       const accent = new THREE.MeshLambertMaterial({ color: c.accent, emissive: c.accent, emissiveIntensity: 0.25 });
+      const agentDef = c.agent ? npcById[c.agent] : null;
+      if (c.cabin) this._cabinRoom(g, c, agentDef, x, z, yaw);
+      else {
       const desk = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.05, 0.9), deskM); desk.position.set(0, 0.525, 0.4); g.add(desk);
       const top = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, 1.0), new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 0.15 })); top.position.set(0, 1.08, 0.4); g.add(top);
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.12, 0.02), accent); stripe.position.set(0, 0.85, 0.86); g.add(stripe);
@@ -126,14 +141,14 @@ export class Interior {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.75), new THREE.MeshBasicMaterial({ map: signTexture(`${i + 1}  ${c.name.toUpperCase()}`, c.accent, c.agent ? 'COUNTER' : this.key === 'mall' || this.key === 'cinema' ? 'OPEN NOW' : 'COUNTER · DESK TEAM', (3.0) / (0.75)) }));
       sign.position.set(0, 3.05, -0.15); g.add(sign);
       const chair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.5), new THREE.MeshLambertMaterial({ color: 0x2a2d33 })); chair.position.set(0, 0.45, -0.45); g.add(chair);
-      // staff: the named agent in office hours, a desk colleague otherwise
-      const agentDef = c.agent ? npcById[c.agent] : null;
+      }
+      // staff: the named agent in office hours, a desk colleague (or the calculator helper) otherwise
       const staff = {};
       if (agentDef) { staff.agent = createCharacter(agentDef.look, { blobShadow: false }); staff.agent.root.position.set(0, 0, -0.35); g.add(staff.agent.root); }
-      staff.colleague = createCharacter(COLLEAGUE_LOOKS[i % COLLEAGUE_LOOKS.length], { blobShadow: false }); staff.colleague.root.position.set(0, 0, -0.35); g.add(staff.colleague.root);
+      staff.colleague = createCharacter(c.helper ? c.helper.look : COLLEAGUE_LOOKS[i % COLLEAGUE_LOOKS.length], { blobShadow: false }); staff.colleague.root.position.set(0, 0, -0.35); g.add(staff.colleague.root);
       const plateMat = new THREE.MeshBasicMaterial({ transparent: true });
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.32), plateMat); plate.position.set(-0.7, 1.2, 0.93); plate.rotation.x = -0.25; g.add(plate);
-      const plates = { agent: agentDef ? labelTexture(agentDef.name, agentDef.role, hex(c.accent)) : null, colleague: labelTexture(this.key === 'mall' || this.key === 'cinema' ? 'Store team' : 'Desk team', `Counter ${i + 1}`, hex(c.accent)) };
+      const plates = { agent: agentDef ? labelTexture(agentDef.name, agentDef.role, hex(c.accent)) : null, colleague: c.helper ? labelTexture(c.helper.name, 'Calculator helper', hex(c.accent)) : labelTexture(c.cabin ? 'Assistant' : this.key === 'mall' || this.key === 'cinema' ? 'Store team' : 'Desk team', c.cabin ? 'Back at 9 am' : `Counter ${i + 1}`, hex(c.accent)) };
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const fx = x + sin * 1.8, fz = z + cos * 1.8; // customer stands in front of the desk
       this.collision.addBox(x + sin * 0.4, z + cos * 0.4, Math.abs(cos) * 3.2 + Math.abs(sin) * 1.0, Math.abs(cos) * 1.0 + Math.abs(sin) * 3.2, 1.1);
@@ -141,7 +156,7 @@ export class Interior {
       mark.position.set(fx, 0.02, fz); this.scene.add(mark);
       const counter = { def: c, number: i + 1, staff, plate, plateMat, plates, agentDef, x: fx, z: fz, face: yaw + Math.PI };
       this.counters.push(counter);
-      this.spots.push({ kind: 'counter', counter, x: fx, z: fz, label: `Counter ${i + 1}: ${c.name}`, sub: '' });
+      this.spots.push({ kind: 'counter', counter, x: fx, z: fz, label: c.cabin && agentDef ? `${agentDef.name}'s cabin · ${agentDef.role}` : `Counter ${i + 1}: ${c.name}`, sub: '' });
     });
   }
 
@@ -220,69 +235,120 @@ export class Interior {
     this._tokenBoard(-8, 5.2, d / 2 - 0.1, Math.PI, 4.6);
   }
 
-  // ---------------------------------------------------------------- mall: shopfronts, atrium, escalators, food court
-  _mallDecor() {
+  // ---------------------------------------------------------------- private cabin: glass walls, desk, shelf, nameplate
+  _cabinRoom(g, c, agentDef, x, z, yaw) {
+    const cw = 6.2, back = -1.7, front = 3.9, cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const box = (lx, lz, lw, ld, h = 2.9) => this.collision.addBox(x + lx * cos + lz * sin, z - lx * sin + lz * cos, Math.abs(cos) * lw + Math.abs(sin) * ld, Math.abs(cos) * ld + Math.abs(sin) * lw, h);
+    const glass = new THREE.MeshLambertMaterial({ color: 0xcfe3ee, transparent: true, opacity: 0.22, depthWrite: false });
+    const frame = new THREE.MeshStandardMaterial({ color: 0x2b2f36, metalness: 0.6, roughness: 0.35 });
+    const add = (m, px, py, pz) => { m.position.set(px, py, pz); g.add(m); return m; };
+    const depth = front - back, mid = (front + back) / 2;
+    // floor rug and carpet tone
+    add(new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.2, depth - 0.2).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b5a4a })), 0, 0.012, mid);
+    add(new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.8).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: c.accent })), 0, 0.016, 1.4);
+    // glass side walls and the front wall with a door gap
+    for (const sx of [-1, 1]) { add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.8, depth), glass), sx * cw / 2, 1.4, mid).renderOrder = 2; box(sx * cw / 2, mid, 0.2, depth); }
+    const gapL = 0.9, gapR = 2.5; // door opening (local x)
+    const fl = gapL + cw / 2, fr = cw / 2 - gapR;
+    add(new THREE.Mesh(new THREE.BoxGeometry(fl, 2.8, 0.05), glass), -cw / 2 + fl / 2, 1.4, front).renderOrder = 2; box(-cw / 2 + fl / 2, front, fl, 0.2);
+    add(new THREE.Mesh(new THREE.BoxGeometry(fr, 2.8, 0.05), glass), cw / 2 - fr / 2, 1.4, front).renderOrder = 2; box(cw / 2 - fr / 2, front, fr, 0.2);
+    const door = add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.04), glass), gapL + 0.05, 1.15, front + 0.7); door.rotation.y = -1.25; door.renderOrder = 2;
+    // aluminium frame
+    for (const [px, pz] of [[-cw / 2, back], [cw / 2, back], [-cw / 2, front], [cw / 2, front], [gapL, front], [gapR, front]]) add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.8, 0.08), frame), px, 1.4, pz);
+    add(new THREE.Mesh(new THREE.BoxGeometry(cw, 0.08, 0.08), frame), 0, 2.8, front);
+    for (const sx of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, depth), frame), sx * cw / 2, 2.8, mid);
+    // frosted band with the name, and a sign above the door
+    const band = add(new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.1, 0.32), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })), 0, 1.25, front + 0.03);
+    band.renderOrder = 3;
+    const nm = agentDef ? agentDef.name.toUpperCase() : c.name.toUpperCase();
+    add(new THREE.Mesh(new THREE.PlaneGeometry(cw, 0.75), new THREE.MeshBasicMaterial({ map: signTexture(nm, c.accent, `${agentDef ? agentDef.role.toUpperCase() : 'CABIN'} · CABIN`, cw / 0.75) })), 0, 3.25, front + 0.02);
+    const plate = add(new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.36), new THREE.MeshBasicMaterial({ map: labelTexture(agentDef ? agentDef.name : c.name, agentDef ? agentDef.role : 'Cabin', hex(c.accent)), transparent: true })), (gapL + gapR) / 2, 1.85, front + 0.04);
+    plate.renderOrder = 3;
+    // executive desk, laptop, lamp, visitor chairs
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.45 });
+    add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 1.1), wood), 0, 0.78, 0.4);
+    for (const sx of [-1.2, 1.2]) add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.76, 1.0), wood), sx, 0.38, 0.4);
+    add(new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.5, 0.05), wood), 0, 0.5, 0.92);
+    const lap = add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.03), new THREE.MeshBasicMaterial({ color: 0x2b6aa8 })), 0.5, 0.98, 0.2); lap.rotation.x = -0.25;
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.36), new THREE.MeshLambertMaterial({ color: 0x9aa0a6 })), 0.5, 0.83, 0.38);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.06, 0.45, 8), frame), -0.9, 1.0, 0.2);
+    add(new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.16, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9b0, side: THREE.DoubleSide })), -0.9, 1.25, 0.24);
+    const leather = new THREE.MeshLambertMaterial({ color: 0x2a2d33 });
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.2, 0.18), leather), 0, 0.85, -0.85);
+    for (const sx of [-1.25, 1.25]) { add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.5), leather), sx, 0.23, 1.9); add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), leather), sx, 0.68, 2.12); box(sx, 1.95, 0.5, 0.55, 0.9); }
+    // bookshelf, certificates, plant
+    add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.35), wood), -2.15, 1.1, back + 0.22);
+    const books = [0xe5534b, 0x5aa9e6, 0xd4a846, 0x2fbf71, 0x9b7fd4];
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.42, 0.25), new THREE.MeshLambertMaterial({ color: books[(k + r) % 5] })), -2.7 + k * 0.27, 0.45 + r * 0.66, back + 0.3);
+    box(-2.15, back + 0.22, 1.5, 0.4, 2.2);
+    for (const px of [1.3, 2.3]) add(new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.5), new THREE.MeshLambertMaterial({ color: 0xf6f1e4 })), px, 1.9, back + 0.02);
+    this._plantIn(g, 2.6, back + 0.6);
+    box(2.6, back + 0.6, 0.7, 0.7, 1.4);
+  }
+
+  _plantIn(g, px, pz) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.5, 12), new THREE.MeshLambertMaterial({ color: 0xe8e4da })); pot.position.set(px, 0.25, pz); g.add(pot);
+    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshLambertMaterial({ color: 0x3f8a4a, flatShading: true })); leaf.position.set(px, 0.95, pz); g.add(leaf);
+  }
+
+  // ---------------------------------------------------------------- calculator centre: keypad wall, formula island, help desk
+  _calcDecor() {
     const { w, d, h } = this.def;
-    const shops = [['TECHNOVA', 0x5aa9e6, -14], ['URBAN THREAD', 0xc0577a, 0], ['BOOKNOOK', 0x2fbf71, 14]];
-    const glass = new THREE.MeshLambertMaterial({ color: 0xbfd8e6, transparent: true, opacity: 0.35, depthWrite: false });
-    for (const [name, c, x] of shops) {
-      // shopfront: lit back panel, glass front, name fascia
-      const back = new THREE.Mesh(new THREE.BoxGeometry(11, 4.4, 0.2), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: c, emissiveIntensity: 0.18 })); this._add(back, x, 2.2, -d / 2 + 0.15);
-      const fas = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.1), new THREE.MeshBasicMaterial({ map: signTexture(name, c, 'STORE', 10 / 1.1) })); this._add(fas, x, 5.1, -d / 2 + 0.3);
-      const gl = new THREE.Mesh(new THREE.BoxGeometry(11, 4.2, 0.06), glass); gl.renderOrder = 2; this._add(gl, x, 2.1, -d / 2 + 2.4);
-      this.collision.addBox(x - 3.6, -d / 2 + 2.4, 3.4, 0.2, 4); this.collision.addBox(x + 3.6, -d / 2 + 2.4, 3.4, 0.2, 4);
-      // shelves or racks behind the glass
-      for (let k = -1; k <= 1; k += 2) this._add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 0.5), new THREE.MeshLambertMaterial({ color: 0x3a3f48 })), x + k * 3.6, 1.1, -d / 2 + 1);
-    }
-    // gallery floor above the shops with a glass balustrade, and a skylight
-    this._add(new THREE.Mesh(new THREE.BoxGeometry(w, 0.4, 7), new THREE.MeshLambertMaterial({ color: 0xf4f1ea })), 0, 6.2, -d / 2 + 3.5);
-    const bal = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, 0.05), glass); bal.renderOrder = 2; this._add(bal, 0, 6.95, -d / 2 + 7);
-    for (let x = -w / 2 + 6; x < w / 2; x += 8) this._add(new THREE.Mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xe8f4ff, emissiveIntensity: 0.6 })), x, 6.6, -d / 2 + 0.25);
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(20, 14).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xcfe8ff })); this._add(sky, 0, h - 0.03, 4);
-    // escalator to the gallery
-    const esc = new THREE.Mesh(new THREE.BoxGeometry(2, 0.5, 11), new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 0.7, roughness: 0.3 }));
-    esc.rotation.x = -0.52; this._add(esc, -w / 2 + 9, 3.2, -d / 2 + 11.5); this.collision.addBox(-w / 2 + 9, -d / 2 + 11.5, 2.2, 10, 6);
-    for (const s of [-1.05, 1.05]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, 11), new THREE.MeshLambertMaterial({ color: 0x222831 })); rail.rotation.x = -0.52; this._add(rail, -w / 2 + 9 + s, 3.8, -d / 2 + 11.5); }
-    // central fountain with a ring of planters
-    const pool = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.6, 32), new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.3 })); this._add(pool, 0, 0.3, 4);
-    const water = new THREE.Mesh(new THREE.CircleGeometry(2.9, 32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x4aa3d4, emissive: 0x15405a })); this._add(water, 0, 0.58, 4);
-    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.4, 2.4, 12, 1, true), new THREE.MeshLambertMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.6 })); this._add(jet, 0, 1.6, 4);
-    this.animated.push((dt, t) => { jet.scale.y = 1 + Math.sin(t * 2.2) * 0.12; });
-    this.collision.addCircle(0, 4, 3.5);
-    for (const [x, z] of [[-6, 4], [6, 4], [-w / 2 + 1.2, d / 2 - 1.2], [w / 2 - 1.2, d / 2 - 1.2]]) this._plant(x, z);
-    // food court seating beside the food counter
-    const tableM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), chairM = new THREE.MeshLambertMaterial({ color: 0xf08a3c });
-    for (const [x, z] of [[w / 2 - 11, -3], [w / 2 - 11, 3], [w / 2 - 11, 9], [w / 2 - 16, 0], [w / 2 - 16, 6]]) {
-      this._add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.06, 20), tableM), x, 0.76, z);
-      this._add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.75, 8), tableM), x, 0.38, z);
-      for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) this._add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), chairM), x + Math.sin(a) * 0.95, 0.23, z + Math.cos(a) * 0.95);
-      this.collision.addCircle(x, z, 1.3);
-    }
-    const menu = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.2), new THREE.MeshBasicMaterial({ map: signTexture('FOOD COURT', 0xf08a3c, 'THALI · BIRYANI · DOSA · COFFEE', 7 / 1.2) }));
-    this._add(menu, w / 2 - 0.15, 4.6, 2).rotation.y = -Math.PI / 2;
-    const dir = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.2), new THREE.MeshBasicMaterial({ map: directoryTex() })); this._add(dir, 7, 1.9, d / 2 - 3).rotation.y = Math.PI;
-    this.collision.addBox(7, d / 2 - 3, 2.6, 0.4, 3);
-    // shoppers browsing (decorative)
-    this._crowd([[-8, 9], [10, 12], [4, -2], [-12, 2], [14, 6]]);
+    // giant keypad mural on the south wall, either side of the doors
+    const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '%', '=', '+'];
+    for (const side of [-1, 1]) keys.forEach((k, i) => {
+      const col = i % 4, row = Math.floor(i / 4), kx = side * (9 + col * 1.5), ky = 5.4 - row * 1.25;
+      const tex = signTexture(k, 0xf0c868, '', 1);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ map: tex }));
+      this._add(m, kx, ky, d / 2 - 0.06).rotation.y = Math.PI;
+    });
+    // formula island in the middle with an LCD that cycles worked examples
+    const isl = new THREE.Mesh(new THREE.BoxGeometry(7, 1.1, 2.4), new THREE.MeshStandardMaterial({ color: 0x20252d, roughness: 0.3 })); this._add(isl, 0, 0.55, 2);
+    this.collision.addBox(0, 2, 7, 2.4, 1.1);
+    const c = canvas(1024, 256), tex = texOf(c), g2 = c.getContext('2d');
+    const lines = ['SIP: ₹5,000 a month × 10 yrs at 12% ≈ ₹11.6 lakh', 'Rule of 72: money doubles in about 72 ÷ rate years', 'EMI = P × r × (1+r)^n ÷ ((1+r)^n − 1)', 'Inflation 6%: ₹1 lakh today ≈ ₹1.8 lakh in 10 yrs', 'Emergency fund = 6 × monthly expenses'];
+    let k = -1;
+    const draw = (i) => { g2.fillStyle = '#0b1a10'; g2.fillRect(0, 0, 1024, 256); g2.fillStyle = '#7dff9a'; g2.font = '700 40px ui-monospace, Menlo, Consolas, monospace'; g2.textBaseline = 'middle'; let f = 40; while (g2.measureText(lines[i]).width > 980 && f > 20) { f -= 2; g2.font = `700 ${f}px ui-monospace, Menlo, monospace`; } g2.fillText(lines[i], 24, 128); tex.needsUpdate = true; };
+    draw(0);
+    const lcd = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    for (const s of [1, -1]) { const m = lcd.clone(); this._add(m, 0, 2.3, 2 + s * 0.06); if (s < 0) m.rotation.y = Math.PI; }
+    this._add(new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.8, 0.1), new THREE.MeshStandardMaterial({ color: 0x14171c })), 0, 2.3, 2);
+    this.animated.push((dt, t) => { const n = Math.floor(t / 5) % lines.length; if (n !== k) { k = n; draw(n); } });
+    this.spots.push({ kind: 'action', action: 'formulas', x: 0, z: 4.4, label: 'Formula wall: every calculator', sub: 'All formulas in one place' });
+    this.spots.push({ kind: 'reception', x: 0, z: -0.4, label: 'Help desk: which calculator do I need?', sub: 'Lists every counter' });
+    this._seats(-10, 9, 3); this._seats(10, 9, 3);
+    for (const [x, z] of [[-w / 2 + 1.2, d / 2 - 1.2], [w / 2 - 1.2, d / 2 - 1.2]]) this._plant(x, z);
+    this._crowd([[-6, 7], [7, 6], [-12, -4]]);
   }
 
   // ---------------------------------------------------------------- cinema: posters, now-showing board, screen doors
   _cinemaDecor() {
     const { w, d, h } = this.def;
-    const titles = [['THE LAST SIP', 0xd4a846], ['BULL RUN', 0x2fbf71], ['BEAR NECESSITIES', 0xe5534b], ['COMPOUND', 0x5aa9e6], ['THE EMI TRAP', 0xc96bd4], ['ZERO TO CRORE', 0xf08a3c]];
-    titles.forEach(([t, c], i) => {
-      const side = i < 3 ? -1 : 1, z = -6 + (i % 3) * 7;
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.4), new THREE.MeshBasicMaterial({ map: posterTex(t, c), toneMapped: false }));
+    const titles = LINEUP.length ? LINEUP.map((m) => [m.short, m.color, m.times]) : [['ORIGIN MONEY SHORTS', 0x4aa3ff, ['COMING SOON']]];
+    LINEUP.forEach((m, i) => {
+      const side = i < 2 ? -1 : 1, z = -4 + (i % 2) * 9;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.6), new THREE.MeshBasicMaterial({ map: posterImg(m.poster), toneMapped: false }));
       this._add(p, side * (w / 2 - 0.12), 2.6, z).rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.7, 2.7), new THREE.MeshLambertMaterial({ color: 0xd4a846, emissive: 0xd4a846, emissiveIntensity: 0.3 }));
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.4), new THREE.MeshBasicMaterial({ map: signTexture(statusLabel(m), m.status === 'now' ? 0x2fbf71 : 0xf0c868, '', 6) }));
+      this._add(tag, side * (w / 2 - 0.13), 0.55, z).rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.9, 2.7), new THREE.MeshLambertMaterial({ color: 0xd4a846, emissive: 0xd4a846, emissiveIntensity: 0.3 }));
       this._add(frame, side * (w / 2 - 0.06), 2.6, z);
     });
-    // screen entrances with glowing numbers on the back wall, either side of the counters
-    for (const [x, n] of [[-17, 1], [-1, 2], [1, 3], [17, 4]]) {
-      if (Math.abs(x) < 2) continue;
+    // four IMAX screen entrances on the back wall, two either side of the counters, one per film
+    this.screenDoors = {};
+    LINEUP.forEach((m, i) => {
+      const x = [-17, -13.4, 13.4, 17][i];
       this._add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3), new THREE.MeshLambertMaterial({ color: 0x0c0a0b })), x, 1.5, -d / 2 + 0.05);
-      const s = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(`SCREEN ${n}`, 0xe5534b, 'NOW SHOWING', 2.6 / 0.7) })); this._add(s, x, 3.5, -d / 2 + 0.06);
-    }
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: signTexture(`SCREEN ${i + 1}`, m.color, `IMAX · ${m.short}`, 4) })); this._add(s, x, 3.55, -d / 2 + 0.06);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.08), new THREE.MeshBasicMaterial({ color: m.color })); this._add(glow, x, 3.02, -d / 2 + 0.07);
+      const spot = { kind: 'theatre', film: m.id, x, z: -d / 2 + 1.8, label: `Screen ${i + 1}: ${m.title}`, sub: 'IMAX · show your ticket' };
+      this.spots.push(spot); this.screenDoors[m.id] = spot;
+    });
+    // no films yet: four closed IMAX doors with a coming-soon sign
+    if (!LINEUP.length) [-17, -13.4, 13.4, 17].forEach((x, i) => {
+      this._add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3), new THREE.MeshLambertMaterial({ color: 0x0c0a0b })), x, 1.5, -d / 2 + 0.05);
+      this._add(new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: signTexture(`SCREEN ${i + 1}`, 0x4aa3ff, 'IMAX · COMING SOON', 4) })), x, 3.55, -d / 2 + 0.06);
+    });
     // now-showing LED board over the counters
     const board = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: showtimesTex(titles), toneMapped: false })); this._add(board, 0, h - 2.2, -d / 2 + 0.08);
     // carpet runner, velvet queue ropes and lobby sofas
@@ -345,8 +411,8 @@ export class Interior {
       { kind: 'action', action: 'laptop', x: 1.8, z: -6.3, label: 'Open your laptop', sub: 'Portfolio and net worth' },
       { kind: 'action', action: 'wardrobe', x: -3.6, z: -6.4, label: 'Wardrobe', sub: 'Change clothes' },
       { kind: 'action', action: 'bed', x: -6.0, z: -4.0, label: 'Sleep until morning', sub: 'Skips to 7 am the next day' },
-      { kind: 'action', action: 'tv', x: -4, z: 2.4, label: 'Watch market news', sub: 'FinVora Business channel' },
-      { kind: 'action', action: 'fridge', x: -w / 2 + 1.6, z: 1.2, label: 'Fridge', sub: 'Grab a snack' },
+      { kind: 'action', action: 'tv', x: -4, z: 2.4, label: 'Watch market news', sub: 'Origin Business channel' },
+      { kind: 'action', action: 'fridge', x: -w / 2 + 1.6, z: 1.2, label: 'Kitchen and fridge', sub: 'Groceries and monthly bills' },
       { kind: 'action', action: 'garage', x: w / 2 - 3.4, z: 3.2, label: 'Take your vehicle out', sub: 'Drive out of the garage' },
     );
   }
@@ -413,7 +479,7 @@ export class Interior {
     for (const s of this._screens || []) {
       const g = s.c.getContext('2d'), W = s.c.width, H = s.c.height;
       g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H);
-      g.fillStyle = '#d4a846'; g.font = '800 44px system-ui, Arial'; g.fillText('FINVORA 8', 30, 62);
+      g.fillStyle = '#d4a846'; g.font = '800 44px system-ui, Arial'; g.fillText('ORIGIN 8', 30, 62);
       g.fillStyle = '#ecebe6'; g.font = '800 92px ui-monospace, Menlo, monospace'; g.fillText(idx.toFixed(2), 30, 165);
       g.fillStyle = ch >= 0 ? '#2fbf71' : '#e5534b'; g.font = '700 44px ui-monospace, Menlo, monospace'; g.fillText(`${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(2)}%`, 30, 222);
       const hist = (mk.indexHist || []).slice(-60);
@@ -437,7 +503,7 @@ export class Interior {
     }
     if (this._tv) {
       const g = this._tv.c.getContext('2d'); g.fillStyle = '#0b1a2e'; g.fillRect(0, 0, 512, 288);
-      g.fillStyle = '#d4a846'; g.fillRect(0, 0, 512, 44); g.fillStyle = '#0b1a2e'; g.font = '800 26px system-ui, Arial'; g.fillText('FINVORA BUSINESS · LIVE', 14, 31);
+      g.fillStyle = '#d4a846'; g.fillRect(0, 0, 512, 44); g.fillStyle = '#0b1a2e'; g.font = '800 26px system-ui, Arial'; g.fillText('ORIGIN BUSINESS · LIVE', 14, 31);
       g.fillStyle = '#ecebe6'; g.font = '800 54px ui-monospace, Menlo, monospace'; g.fillText(idx.toFixed(0), 18, 120);
       g.fillStyle = ch >= 0 ? '#2fbf71' : '#e5534b'; g.font = '700 32px ui-monospace, Menlo, monospace'; g.fillText(`${ch >= 0 ? '▲' : '▼'}${Math.abs(ch).toFixed(2)}%`, 260, 118);
       const news = (mk.news || []).slice(-3).reverse();
@@ -458,7 +524,7 @@ export class Interior {
         c.staff.colleague.root.visible = !agentOn;
         c.plateMat.map = agentOn ? c.plates.agent : c.plates.colleague; c.plateMat.needsUpdate = true;
         const spot = this.spots.find((s) => s.counter === c);
-        if (spot) spot.sub = agentOn ? `${c.agentDef.name} · ${c.agentDef.role}` : 'Desk team on duty';
+        if (spot) spot.sub = agentOn ? `${c.agentDef.name} · ${c.agentDef.role}` : c.def.helper ? `${c.def.helper.name} · calculator helper` : c.def.cabin ? 'Assistant on duty' : 'Desk team on duty';
       }
     }
     for (const c of this.counters) { const ch = c.staff.agent?.root.visible ? c.staff.agent : c.staff.colleague; animateCharacter(ch, dt, 0); }
@@ -477,8 +543,8 @@ export class Interior {
   counterPanel(counter, hour) {
     const who = this.serving(counter, hour);
     return {
-      id: counter.def.id, name: `${this.building.name} · Counter ${counter.number}: ${counter.def.name}`, short: counter.def.name.toUpperCase(),
-      blurb: `${counter.def.blurb} ${who ? `${who.name} (${who.role}) is serving you.` : 'The desk team is serving you.'}`,
+      id: counter.def.id, name: counter.def.cabin && counter.agentDef ? `${this.building.name} · ${counter.agentDef.name}'s cabin` : `${this.building.name} · Counter ${counter.number}: ${counter.def.name}`, short: counter.def.name.toUpperCase(),
+      blurb: `${counter.def.blurb} ${who ? `${who.name} (${who.role}) is serving you.` : counter.def.helper ? `${counter.def.helper.name} says: ${counter.def.helper.tip}` : 'The desk team is serving you.'}`,
       services: counter.def.services, desk: counter.def.desk, counter: true,
     };
   }
@@ -500,7 +566,7 @@ function posterTex(title, color) {
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '800 30px system-ui, sans-serif';
   const words = title.split(' '); const lines = words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(2).join(' ')] : [title];
   lines.forEach((l, i) => { let f = 30; g.font = `800 ${f}px system-ui, sans-serif`; while (g.measureText(l).width > 230 && f > 14) { f -= 2; g.font = `800 ${f}px system-ui, sans-serif`; } g.fillText(l, 128, 270 + i * 34); });
-  g.font = '600 13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText('A FINVORA PICTURES FILM · FICTIONAL', 128, 345);
+  g.font = '600 13px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText('A ORIGIN PICTURES FILM · FICTIONAL', 128, 345);
   return texOf(c);
 }
 function showtimesTex(titles) {
@@ -508,7 +574,7 @@ function showtimesTex(titles) {
   g.fillStyle = '#050405'; g.fillRect(0, 0, 1024, 192);
   g.font = '700 22px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle';
   const times = ['10:30', '13:15', '16:00', '18:45', '21:30'];
-  titles.slice(0, 4).forEach(([t, col], i) => { const y = 30 + i * 44; g.fillStyle = hex(col); g.fillText(t, 20, y); g.fillStyle = '#f0c868'; g.fillText(times.slice(i % 2, i % 2 + 4).join('   '), 520, y); });
+  titles.slice(0, 4).forEach(([t, col, tm], i) => { const y = 30 + i * 44; g.fillStyle = hex(col); g.fillText(t, 20, y); g.fillStyle = '#f0c868'; g.fillText((tm || times.slice(i % 2, i % 2 + 4)).join('   '), 520, y); });
   return texOf(c);
 }
 function directoryTex() {

@@ -1,5 +1,5 @@
 // Tiny dependency-free SVG charts sized to their container.
-const PALETTE = ['#9aa1ab', '#2fbf71', '#f0c868', '#5aa9e6', '#e5534b'];
+const PALETTE = ['#9aa1ab', '#2fbf71', '#8fcbff', '#5aa9e6', '#e5534b'];
 
 export function lineChart(series, { height = 140, xLabels = null, zero = false, money = true } = {}) {
   const W = 600, H = 200, P = { t: 10, b: 10 };

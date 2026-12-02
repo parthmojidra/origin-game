@@ -3,7 +3,7 @@ import { STARTING_BALANCE } from '../config.js';
 import { carById, clothById, CAR_LOAN, INSURANCE_PCT, carValue } from '../data/shop.js';
 import { LIFE_METHODS } from './Life.js';
 
-// The FinVora finance engine. Pure logic, no DOM, unit tested.
+// The Origin finance engine. Pure logic, no DOM, unit tested.
 //
 // * Money is VIRTUAL. The wallet is a simulated savings account that starts at ₹10,00,000.
 // * The ledger is append-only: entries are frozen and never edited or deleted.
@@ -12,17 +12,17 @@ import { LIFE_METHODS } from './Life.js';
 //
 // Rates and rules. Government scheme rates are the rates notified for Oct–Dec 2026 and are held
 // constant in the simulation (an assumption: real rates are reset every quarter). Bank FD/RD/loan
-// rates belong to the fictional FinVora Bank and are illustrative only.
+// rates belong to the fictional Origin Bank and are illustrative only.
 
 export const RATES = {
-  savings: 0.025, // FinVora Bank savings account (illustrative)
+  savings: 0.025, // Origin Bank savings account (illustrative)
   ppf: 0.071, nsc: 0.077, scss: 0.082, ssy: 0.082, // Govt notified, Oct–Dec 2026 quarter
   epf: 0.0825, // EPF rate declared for FY 2025-26
-  personalLoan: 0.13, // FinVora Bank (illustrative)
+  personalLoan: 0.13, // Origin Bank (illustrative)
   asOf: 'Oct–Dec 2026 quarter',
 };
 
-// FinVora Bank FD/RD rate card (illustrative, fictional bank)
+// Origin Bank FD/RD rate card (illustrative, fictional bank)
 export const FD_SLABS = [
   { minM: 1, maxM: 5, rate: 0.055 }, // < 6 months
   { minM: 6, maxM: 11, rate: 0.062 },
@@ -136,9 +136,9 @@ export class Finance {
       const price = r[code] || 0, amount = Math.round(qty * price * 100) / 100;
       this.cash = Math.round((this.cash + amount) * 100) / 100;
       const pl = Math.round((amount - cost) * 100) / 100; this.realised = (this.realised || 0) + pl;
-      this._log({ type: 'sell', asset: 'stock', code, name: `${code} (retired in a game update)`, qty, price, amount, flow: amount, pl, note: 'This company or fund was renamed or removed in a FinVora update, so your holding was bought back at its last simulated price.' });
+      this._log({ type: 'sell', asset: 'stock', code, name: `${code} (retired in a game update)`, qty, price, amount, flow: amount, pl, note: 'This company or fund was renamed or removed in a Origin update, so your holding was bought back at its last simulated price.' });
     }
-    for (const s of this.sips || []) if (s.active && s.code in r) { s.active = false; this._log({ type: 'sip-stop', asset: 'fund', code: s.code, name: s.name, amount: 0, note: 'Stopped because this fund was removed in a FinVora update.' }); }
+    for (const s of this.sips || []) if (s.active && s.code in r) { s.active = false; this._log({ type: 'sip-stop', asset: 'fund', code: s.code, name: s.name, amount: 0, note: 'Stopped because this fund was removed in a Origin update.' }); }
     delete this.market.retired;
   }
 

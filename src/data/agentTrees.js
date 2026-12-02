@@ -3,7 +3,7 @@
 import { KB, entriesFor } from './knowledge.js';
 
 const INTROS = {
-  'financial-expert': "{greeting}, {name}. I'm {self}, Financial Expert, and I lead every helper in FinVora. Ask me anything about money, any topic at all. If a colleague can go deeper, I'll point you to them.",
+  'financial-expert': "{greeting}, {name}. I'm {self}, Financial Expert, and I lead every helper in Origin. Ask me anything about money, any topic at all. If a colleague can go deeper, I'll point you to them.",
   'mf-advisor': "{greeting}, {name}. I'm {self}, a mutual fund advisor. I help people match fund types to their goals. What would you like to know? You can also type your own question below.",
   'sip-coach': "Hi {name}! {self} here, SIP coach. Small amounts, every month, for a long time: that's my whole game. Ask me anything about SIPs.",
   'fund-manager': "{greeting}. I'm {self}; I run portfolios at AccoFinTra Mutual Fund. Curious how a fund works on the inside?",
@@ -18,7 +18,7 @@ const INTROS = {
   'insurance-consultant': "{greeting}. I'm {self}. Protect first, then grow: that's my motto. Ask me about life or health cover.",
   'budget-coach': "Hey {name}! {self}, budget coach. Every good plan starts with knowing where the money goes. What would you like help with?",
   'cyber-officer': "{greeting}, {name}. {self}, cyber safety. Most frauds succeed because someone was rushed. Let's make sure that isn't you.",
-  'reporter': "{self} reporting from the streets of FinVora! Want the latest market news? Everything I report is simulated.",
+  'reporter': "{self} reporting from the streets of Origin! Want the latest market news? Everything I report is simulated.",
 };
 
 export function buildAgentTree(agentId) {

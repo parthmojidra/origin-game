@@ -1,4 +1,4 @@
-// Building services for FinVora daily life: bank accounts and cards, credit bureau, jobs, EPF, bonds,
+// Building services for Origin daily life: bank accounts and cards, credit bureau, jobs, EPF, bonds,
 // gold, derivatives, insurance, property, tax, research results, IPOs, AccoFinTra investor relations,
 // KYC and UPI, the academy, the supermarket and the fuel station.
 import { el, esc, $, $$ } from './dom.js';
@@ -38,11 +38,11 @@ function payPicker(ctx, render) {
 function bankAccounts(ctx) {
   return view(ctx, (node, render) => {
     const f = ctx.fin, l = L(ctx), c = l.card;
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">FinVora Bank (fictional). Your wallet is a savings account paying 2.5% a year, credited every quarter. A debit card and UPI spend straight from it; a credit card borrows until the bill is due.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Origin Bank (fictional). Your wallet is a savings account paying 2.5% a year, credited every quarter. A debit card and UPI spend straight from it; a credit card borrows until the bill is due.</div>
       <div class="grid-3"><div class="stat"><div class="k">Savings balance</div><div class="v gold">${formatINR(f.cash)}</div></div><div class="stat"><div class="k">Interest so far this quarter</div><div class="v">${formatINR2(f.savingsAccrued)}</div></div><div class="stat"><div class="k">Credit score</div><div class="v">${f.creditScore().score ?? 'NH'}</div><div class="small muted">${esc(f.creditScore().label)}</div></div></div>
       <div data-pay></div>
       <div class="section-h">Credit card</div>
-      ${c?.status === 'active' ? `<div class="card-in"><div class="det-head"><div><div class="det-name">FinVora Rewards Card${c.secured ? ' (secured)' : ''}</div><div class="small muted">Limit ${formatINR(c.limit)} · 1% cashback · statement on the 15th · ${c.due ? `due ${c.due}` : 'no bill due'}</div></div><div class="r"><div class="mono big ${c.balance > c.limit * 0.3 ? 'down' : ''}">${formatINR2(c.balance)}</div><div class="small muted">${Math.round(c.balance / c.limit * 100)}% of limit used</div></div></div>
+      ${c?.status === 'active' ? `<div class="card-in"><div class="det-head"><div><div class="det-name">Origin Rewards Card${c.secured ? ' (secured)' : ''}</div><div class="small muted">Limit ${formatINR(c.limit)} · 1% cashback · statement on the 15th · ${c.due ? `due ${c.due}` : 'no bill due'}</div></div><div class="r"><div class="mono big ${c.balance > c.limit * 0.3 ? 'down' : ''}">${formatINR2(c.balance)}</div><div class="small muted">${Math.round(c.balance / c.limit * 100)}% of limit used</div></div></div>
           <div class="grid-3"><div class="stat"><div class="k">Last bill</div><div class="v">${formatINR(c.billed)}</div></div><div class="stat"><div class="k">Minimum due</div><div class="v">${formatINR(c.minDue)}</div></div><div class="stat"><div class="k">Cashback earned</div><div class="v up">${formatINR(c.rewards)}</div></div></div>
           <div class="small muted" style="margin:.5rem 0 .3rem">Autopay on the due date</div><div class="seg">${['full', 'min', 'off'].map((k) => `<button data-ap="${k}" class="${c.autopay === k ? 'on' : ''}">${{ full: 'Full bill', min: 'Minimum only', off: 'Off' }[k]}</button>`).join('')}</div>
           <div class="order-row" style="margin-top:.5rem"><input class="fw-input" type="number" min="1" value="${Math.ceil(c.balance) || 0}" data-cp><button class="fw-btn green" data-paycard>Pay now</button><button class="fw-btn" data-cardclose>Close card</button></div>
@@ -65,7 +65,7 @@ function creditReport(ctx) {
     const pctPos = s.score ? (s.score - 300) / 6 : 0;
     const accounts = [...f.loans.map((x) => `<tr><td>${x.id}</td><td>${{ personal: 'Personal loan', car: 'Car loan', home: 'Home loan', emergency: 'Emergency loan' }[x.kind] || x.kind}</td><td>${x.start}</td><td class="r">${formatINR(x.balance)}</td><td>${x.status}${x.missed ? ` · <span class="down">${x.missed} missed</span>` : ''}</td></tr>`),
       ...(l.card ? [`<tr><td>CARD</td><td>Credit card</td><td>${l.card.opened}</td><td class="r">${formatINR(l.card.balance)}</td><td>${l.card.status}</td></tr>`] : [])];
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">FinVora Credit Bureau (fictional, works like CIBIL). Scores run from 300 to 900. Lenders look at it before approving loans and cards, and better scores get cheaper loans. Checking your own score never lowers it.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Origin Credit Bureau (fictional, works like CIBIL). Scores run from 300 to 900. Lenders look at it before approving loans and cards, and better scores get cheaper loans. Checking your own score never lowers it.</div>
       <div class="card-in"><div class="det-head"><div><div class="det-name">${s.score ?? 'NH'}</div><div class="small muted">${esc(s.label)}</div></div><div class="r small">${s.score ? `Personal loan rate offered: ${f.loanRateFor() === null ? 'declined' : `${(f.loanRateFor() * 100).toFixed(1)}%`}` : 'Take a credit card or small loan and pay on time to start a history.'}</div></div>
         <div class="score-bar"><div style="left:${pctPos}%"></div></div><div class="small muted" style="display:flex;justify-content:space-between"><span>300</span><span>650</span><span>750</span><span>900</span></div></div>
       ${s.factors.length ? `<div class="section-h">What moves your score</div>${s.factors.map((x) => `<div class="news"><b>${esc(x.name)}</b> <span class="${cls(x.pts)}">${x.pts >= 0 ? '+' : ''}${x.pts}</span> <span class="small muted">${esc(x.text)}</span></div>`).join('')}` : ''}
@@ -167,7 +167,7 @@ function fnoDesk(ctx) {
     const f = ctx.fin, l = L(ctx), spec = FNO.find((x) => x.u === sel.u), spot = f.fnoSpot(sel.u), strikes = f.fnoStrikes(sel.u), exp = f.fnoExpiry();
     const strike = strikes[sel.k], quote = f.fnoQuote(sel.u, sel.type, strike, exp), units = spec.lot * sel.lots;
     const need = sel.type === 'fut' ? quote * units * 0.15 : quote * units;
-    node.innerHTML = `<div class="fw-msg err" style="margin-top:0"><b>High risk, learning only.</b> A SEBI study found that about 9 in 10 individual F&O traders lost money in FY22 to FY24. Futures can lose more than your margin. FinVora lets you buy options and trade futures with paper money; selling options is blocked.</div>
+    node.innerHTML = `<div class="fw-msg err" style="margin-top:0"><b>High risk, learning only.</b> A SEBI study found that about 9 in 10 individual F&O traders lost money in FY22 to FY24. Futures can lose more than your margin. Origin lets you buy options and trade futures with paper money; selling options is blocked.</div>
       ${l.certs.derivatives ? '' : '<div class="fw-msg info">Pass the Derivatives Risk course at the Academy counter in AccoFinTra Tower to unlock trading.</div>'}
       <div class="seg" style="grid-template-columns:repeat(${FNO.length},1fr)">${FNO.map((x) => `<button data-u="${x.u}" class="${sel.u === x.u ? 'on' : ''}">${x.u}</button>`).join('')}</div>
       <div class="det-head" style="margin-top:.5rem"><div><div class="det-name">${esc(spec.name)}</div><div class="small muted">Lot size ${spec.lot} · monthly expiry ${exp} (last Tuesday)</div></div><div class="r"><div class="mono big">${fmtNum(spot)}</div><div class="small muted">spot</div></div></div>
@@ -195,7 +195,7 @@ function insuranceDesk(ctx) {
     const f = ctx.fin, l = L(ctx), act0 = (k) => l.policies.find((p) => p.kind === k && p.active);
     const termCovers = [5000000, 10000000, 20000000], healthCovers = [500000, 1000000, 2500000];
     const pol = (k) => { const p = act0(k); return p ? `<div class="holding">Active since ${p.start} · cover ${lakh(p.cover)} · ${formatINR2(p.monthly)} a month${k === 'health' ? ` · claims ${p.claims} · used this year ${formatINR(p.used)}` : ''} <button class="fw-btn sm" data-cancel="${p.id}">Cancel</button></div>` : ''; };
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Insurance is protection, not investment. Premiums are paid monthly from your wallet. Life happens in FinVora too: hospital visits and minor car accidents can come up any month, and only insured costs are paid for you. Premiums are illustrative and depend on age.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Insurance is protection, not investment. Premiums are paid monthly from your wallet. Life happens in Origin too: hospital visits and minor car accidents can come up any month, and only insured costs are paid for you. Premiums are illustrative and depend on age.</div>
       <div data-age></div>
       <div class="two">
         <div class="card-in"><div class="section-h" style="margin-top:0">Term life insurance</div><div class="small muted">Pays your family if you die during the term (to age 60). No payout if you survive, which is why it is cheap. Rule of thumb: 10 to 15 times yearly income.</div>${pol('term')}
@@ -223,7 +223,7 @@ function propertyDesk(ctx) {
     if (sel.loan > max) sel.loan = max;
     const loanAmt = price * sel.loan / 100, e = loanAmt ? (loanAmt * (HOME_LOAN.rate / 12) * (1 + HOME_LOAN.rate / 12) ** (sel.years * 12)) / ((1 + HOME_LOAN.rate / 12) ** (sel.years * 12) - 1) : 0;
     const stamp = price * 0.06, reg = Math.min(30000, price * 0.01), today = price - loanAmt + stamp + reg;
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">FinVora property prices (simulated index ${(l.propIdx * 100).toFixed(1)}, started at 100). Buying costs 6% stamp duty plus 1% registration (capped at ₹30,000), similar to Mumbai. Home loans follow RBI loan-to-value caps: 90% up to ₹30 lakh, 80% up to ₹75 lakh, 75% above.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Origin property prices (simulated index ${(l.propIdx * 100).toFixed(1)}, started at 100). Buying costs 6% stamp duty plus 1% registration (capped at ₹30,000), similar to Mumbai. Home loans follow RBI loan-to-value caps: 90% up to ₹30 lakh, 80% up to ₹75 lakh, 75% above.</div>
       <div class="split"><div class="pick">${PROPERTIES.map((p) => `<button class="pick-row ${sel.id === p.id ? 'on' : ''}" data-p="${p.id}"><span><b>${esc(p.name)}</b><small>${p.area} sq ft · rent ~${formatINR(p.rent * l.propIdx)}/mo</small></span><span class="r"><span class="mono">${lakh(p.price * l.propIdx)}</span></span></button>`).join('')}</div>
       <div><div class="det-head"><div><div class="det-name">${esc(t.name)}</div><div class="small muted">Rental yield about ${(t.rent * 12 / t.price * 100).toFixed(1)}% a year before costs · maintenance ${formatINR(t.maint)}/mo</div></div><div class="r"><div class="mono big">${lakh(price)}</div></div></div>
         <div class="range-row"><label>Home loan</label><output>${sel.loan}% · ${lakh(loanAmt)}</output><input type="range" min="0" max="${max}" step="5" value="${sel.loan}" data-ln></div>
@@ -234,7 +234,7 @@ function propertyDesk(ctx) {
       <div class="section-h">Your properties</div>
       ${l.props.length ? l.props.map((p) => { const pt = propById[p.typeId], v = f.propValue(p); return `<div class="card-in"><b>${esc(pt.name)}</b> <span class="small muted">bought ${p.bought} for ${lakh(p.price)}</span> · worth <b class="${cls(v - p.price)}">${lakh(v)}</b>${p.loanId ? ` · loan ${p.loanId}` : ''}<div class="seg" style="margin-top:.4rem">${['self', 'rented', 'vacant'].map((u) => `<button data-use="${p.id}:${u}" class="${p.use === u ? 'on' : ''}">${{ self: 'Live here', rented: p.use === 'rented' && p.tenantFrom > f.date ? `Finding tenant…` : 'Rent out', vacant: 'Vacant' }[u]}</button>`).join('')}</div><button class="fw-btn sm" data-sellp="${p.id}" style="margin-top:.4rem">Sell (1% brokerage)</button></div>`; }).join('') : '<div class="muted small">You do not own property yet.</div>'}
       ${l.renting ? `<div class="news">You rent ${esc(propById[l.renting.typeId].name)} for ${formatINR(l.renting.rent)} a month since ${l.renting.since} · deposit ${formatINR(l.renting.deposit)} <button class="fw-btn sm" data-moveout>Move out</button></div>` : ''}
-      <div class="section-h">REIT: FinVora Commercial REIT</div>
+      <div class="section-h">REIT: Origin Commercial REIT</div>
       <div class="card-in"><div class="small">A REIT owns rented office buildings and pays out most of its rent. Buy from one unit, sell any day on the exchange. Distributions about 7% a year, paid quarterly.</div>
         <div class="det-head"><div class="mono big">${formatINR2(l.reit.price)}</div><div class="r small">You hold ${f.reitUnits()} units</div></div>${lineChart([['REIT', l.reit.hist]], { height: 70 })}
         <div class="order-row"><input class="fw-input" type="number" min="330" step="330" value="10000" data-ra><button class="fw-btn green" data-buyr>Buy ₹</button><input class="fw-input" type="number" min="1" value="${f.reitUnits() || 1}" data-ru><button class="fw-btn" data-sellr ${f.reitUnits() ? '' : 'disabled'}>Sell units</button></div></div>`;
@@ -321,25 +321,25 @@ function aftInvestor(ctx) {
 function kycUpi(ctx) {
   return view(ctx, (node, render) => {
     const f = ctx.fin, k = L(ctx).kyc, u = L(ctx).upiDay;
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">KYC (Know Your Customer) proves who you are before you can use UPI, invest in IPOs or open accounts. In the game it is simulated: FinVora makes up a fictional PAN and UPI ID for you. Never type your real PAN, Aadhaar or bank details into a game or an unknown website.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">KYC (Know Your Customer) proves who you are before you can use UPI, invest in IPOs or open accounts. In the game it is simulated: Origin makes up a fictional PAN and UPI ID for you. Never type your real PAN, Aadhaar or bank details into a game or an unknown website.</div>
       ${k ? `<div class="card-in"><div class="det-head"><div><div class="det-name">${esc(k.upi)}</div><div class="small muted">KYC complete on ${k.date} · fictional PAN ${esc(k.pan)}</div></div><div class="r">${chip('Verified', 'green')}</div></div>
           <div class="small">UPI used today: ${formatINR(u.date === f.date ? u.spent : 0)} of ₹1,00,000 · UPI PIN is only for sending money, never for receiving.</div></div>`
         : `<div class="card-in"><label class="fw-label">Name for your fictional KYC</label><div class="order-row"><input class="fw-input" type="text" maxlength="30" value="${esc(ctx.playerName?.() || 'Player')}" data-nm><button class="fw-btn primary" data-kyc>Complete video KYC (simulated)</button></div></div>`}
       <div class="section-h">How you pay</div><div data-pay></div>
-      <div class="section-h">Payment apps in FinVora</div>
+      <div class="section-h">Payment apps in Origin</div>
       <div class="small">UPI moves money between bank accounts instantly, 24x7. Payment apps are only the front end; the money stays in your bank. Check the name shown before paying, and set daily limits you are comfortable with.</div>`;
     $(node, '[data-pay]').appendChild(payPicker(ctx, render));
     $(node, '[data-kyc]')?.addEventListener('click', () => act(ctx, () => f.completeKYC($(node, '[data-nm]').value), 'KYC complete. UPI is ready.') && render());
   });
 }
 const LINKS = [
-  ['https://finvorabank.in/login', false, 'The bank\'s own domain, typed or bookmarked by you, over https. Still check the spelling every time.'],
-  ['http://finvora-bank.secure-login.xyz/verify', true, 'The real domain is "secure-login.xyz". Anything before it can be faked, and it is plain http.'],
+  ['https://originbank.in/login', false, 'The bank\'s own domain, typed or bookmarked by you, over https. Still check the spelling every time.'],
+  ['http://origin-bank.secure-login.xyz/verify', true, 'The real domain is "secure-login.xyz". Anything before it can be faked, and it is plain http.'],
   ['https://incometax.gov.in', false, 'The official income tax e-filing portal ends in gov.in.'],
   ['https://incometax-refund-claim.online/pan', true, 'Refund scams copy government names on random domains. The government uses gov.in.'],
   ['https://bit.ly/3xKYCupd8', true, 'Short links hide where they go. Banks do not send KYC updates as short links.'],
   ['https://www.sebi.gov.in/intermediaries', false, 'SEBI\'s official site. You can check if a broker or adviser is registered here.'],
-  ['https://finvora.bank.com.co/offer', true, 'The real domain is "com.co". The words "finvora.bank" are just a subdomain.'],
+  ['https://origin.bank.com.co/offer', true, 'The real domain is "com.co". The words "origin.bank" are just a subdomain.'],
   ['https://cybercrime.gov.in', false, 'The government portal for reporting cyber fraud. Or call 1930.'],
 ];
 function linkLab(ctx) {
@@ -406,7 +406,7 @@ function fuelStation(ctx) {
   return view(ctx, (node, render) => {
     const f = ctx.fin, id = ctx.activeCar?.(), car = f.garage.find((g) => g.id === id), near = ctx.carNear?.() ?? true;
     const spec = car && carById[car.catalogId], fu = spec && FUEL[spec.energy], lvl = car ? f.carFuel(car.id) : 0, need = spec ? (1 - lvl) * spec.tank : 0;
-    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">FinVora Fuels (fictional): petrol ₹${FUEL.petrol.price}/litre, CNG ₹${FUEL.cng.price}/kg, EV fast charging ₹${FUEL.ev.price}/kWh (illustrative city prices). Your vehicle uses fuel as you drive. Running empty slows you to a crawl.</div>
+    node.innerHTML = `<div class="fw-msg info" style="margin-top:0">Origin Fuels (fictional): petrol ₹${FUEL.petrol.price}/litre, CNG ₹${FUEL.cng.price}/kg, EV fast charging ₹${FUEL.ev.price}/kWh (illustrative city prices). Your vehicle uses fuel as you drive. Running empty slows you to a crawl.</div>
       ${car ? `<div class="card-in"><div class="det-head"><div><div class="det-name">${esc(spec.name)}</div><div class="small muted">${fu.name} · tank ${spec.tank} ${fu.unit}s · about ${spec.eff} km per ${fu.unit}</div></div><div class="r"><div class="mono big ${lvl < 0.15 ? 'down' : ''}">${Math.round(lvl * 100)}%</div></div></div>
           <div class="fuel-bar"><div style="width:${Math.round(lvl * 100)}%"></div></div>
           ${near ? `<div class="order-row" style="margin-top:.5rem"><button class="fw-btn green" data-full>Fill up: ${fmtNum(need, 1)} ${fu.unit}s for ${formatINR(need * fu.price)}</button><button class="fw-btn" data-500>Add ₹500</button></div>` : '<div class="fw-msg err">Bring your vehicle to the pump first: park it within 30 m of the station.</div>'}</div>` : '<div class="muted">You have no vehicle selected.</div>'}

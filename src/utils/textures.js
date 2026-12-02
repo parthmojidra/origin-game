@@ -38,7 +38,7 @@ export function windowTextures() {
 }
 
 /** Name sign. `aspect` = plane width / height, so letters are never stretched on wide or narrow signs. */
-export function signTexture(text, accentHex, sub = 'FINVORA', aspect = 4) {
+export function signTexture(text, accentHex, sub = 'ORIGIN', aspect = 4) {
   const accent = '#' + accentHex.toString(16).padStart(6, '0');
   let W = Math.round(256 * aspect), H = 256;
   if (W > 2048) { W = 2048; H = Math.max(96, Math.round(2048 / aspect)); }

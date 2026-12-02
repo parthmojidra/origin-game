@@ -18,11 +18,12 @@ import { get as storeGet, set as storeSet } from '../services/storage.js';
 import { HUD } from '../ui/HUD.js';
 import { DialogueView } from '../ui/DialogueView.js';
 import { Panels } from '../ui/Panels.js';
-import { el, esc } from '../ui/dom.js';
+import { el, esc, $ } from '../ui/dom.js';
 import { DIALOGUES } from '../data/dialogues.js';
 import { doorPoint, buildingById } from '../data/buildings.js';
 import { SaveService } from '../services/SaveService.js';
 import { openPhone } from '../ui/Phone.js';
+import { showDemo } from '../ui/Demo.js';
 import { carById, clothById } from '../data/shop.js';
 import { DEFAULT_LOOK } from '../entities/Player.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -30,12 +31,16 @@ import { Interior } from '../world/Interiors.js';
 import { AGENT_COUNTER, onDuty, INTERIORS } from '../data/interiors.js';
 import { Ride, lanePath, pathLength, realKm, FARES } from '../world/Rides.js';
 import { BUS_STOPS, BUILDINGS, METRO_STATIONS, metroFare } from '../data/buildings.js';
+import { CinemaHall, audioContext } from '../world/CinemaHall.js';
+import { filmById, LINEUP } from '../data/lineup.js';
+import { MetroStation, CARD, cardFare, stopsBetween, directionTo, terminalFor, stationIndex } from '../world/MetroStation.js';
+const stationName = (id) => METRO_STATIONS.find((s) => s.id === id)?.name || id;
 import { vehicleMesh } from '../world/Traffic.js';
 
 export const STATE_VERSION = 1;
 
 const SCAM_TEXTS = [
-  { sender: '+91 98XXX 11223', text: 'Your FinVora Bank KYC expires TODAY. Update now or your account is blocked: fv-kyc-update.link', why: 'Urgency plus a link from an unknown number. Banks never ask you to update KYC through a text link.' },
+  { sender: '+91 98XXX 11223', text: 'Your Origin Bank KYC expires TODAY. Update now or your account is blocked: fv-kyc-update.link', why: 'Urgency plus a link from an unknown number. Banks never ask you to update KYC through a text link.' },
   { sender: 'VIP-STOCKS', text: 'Congratulations! Join our premium group for 5% guaranteed profit every week. Only 3 seats left.', why: 'Guaranteed profits and fake scarcity. No legitimate investment guarantees returns.' },
   { sender: 'CashBack-UPI', text: 'You have won ₹2,000 cashback! Enter your UPI PIN in the request to receive it.', why: 'A UPI PIN is only ever used to pay. You never enter it to receive money.' },
   { sender: '+91 70XXX 44551', text: 'Instant loan ₹50,000 approved! Pay ₹999 processing fee to release funds.', why: 'Fees before a loan is paid out are a classic fake lending app trick.' },
@@ -113,13 +118,15 @@ export class Game {
     this.fpsAcc = { t: 0, n: 0, fps: 60, low: 0, high: 0 };
     try { this.renderer.compile(this.scene, this.camera); } catch { /* optional warm-up */ }
     this.renderer.setAnimationLoop(() => this._frame());
+    // every session starts at home: wake up, check the laptop, then head out into the city
+    try { this.enterInterior('home'); } catch (e) { console.warn('home spawn failed', e); }
     if (this.saveLoadError) this.hud.toast('Could not load cloud save. Playing from defaults; nothing will overwrite your cloud data until it reconnects.', { ms: 6000 });
     if (!this.state.welcomed) {
       this.input.enabled = false;
       this.panels.welcome(this.profile, () => {
         this.state.welcomed = true; this.input.enabled = true;
         this._persist({ immediate: true });
-        this._renderTutorial();
+        if (!this.state.tutorial.done && this.state.tutorial.step === 0) this.showDemo(); else this._renderTutorial();
       });
     } else {
       this._renderTutorial();
@@ -133,15 +140,13 @@ export class Game {
     try {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: p.antialias, powerPreference: 'high-performance', stencil: false });
     } catch (e) {
-      throw new Error('WebGL is not available on this device or browser. FinVora needs WebGL to draw the 3D city.');
+      throw new Error('WebGL is not available on this device or browser. Origin needs WebGL to draw the 3D city.');
     }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.type = p.antialias ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.maxPR = Math.min(window.devicePixelRatio || 1, p.maxPixelRatio);
-    this.pixelRatio = this.maxPR * p.pixelScale;
-    this.renderer.setPixelRatio(this.pixelRatio);
+    this._applyPR(p);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, p.fogFar + 40); // nothing past the fog is drawn
     this._resize();
@@ -161,7 +166,7 @@ export class Game {
   }
 
   _initWorld() {
-    this.collision = new CollisionWorld(CITY.bound);
+    this.collision = new CollisionWorld(CITY.bound); this.collision.boundZ = CITY.boundZ;
     this.nav = new NavGraph(CITY.roadXs, CITY.roadZs);
     this.places = buildPlaces();
     this.market = this.fin.market;
@@ -225,9 +230,7 @@ export class Game {
     if (patch.graphics && !initial) {
       const old = this.preset, p = GRAPHICS_PRESETS[patch.graphics];
       this.preset = p;
-      this.maxPR = Math.min(window.devicePixelRatio || 1, p.maxPixelRatio);
-      this.pixelRatio = this.maxPR * p.pixelScale;
-      this.renderer.setPixelRatio(this.pixelRatio); this._resize();
+      this._applyPR(p); this._resize();
       this.scene.fog.far = p.fogFar; this.camera.far = p.fogFar + 40; this.camera.updateProjectionMatrix();
       reload = old.citizens !== p.citizens || old.antialias !== p.antialias || old.treeDensity !== p.treeDensity;
     }
@@ -282,6 +285,7 @@ export class Game {
     if (this.dialogue.open) this.dialogue.close();
     this._setOverlay(true);
     this.panels.menu({
+      onReplayDemo: () => this.restartTour(),
       settings: this.state.settings, journal: this.state.journal, profile: this.profile,
       onSettings: (patch) => this._applySettings(patch),
       onReload: async () => { this._captureState(); await this.save.schedule(this.state, { immediate: true }); location.reload(); },
@@ -307,13 +311,14 @@ export class Game {
     const p = this.player.pos, f = this.player.forward();
     if (this.ride) return null;
     if (this.inside) {
+      if (this.theatreSeat) return { kind: 'spot', spot: { kind: 'stand' }, label: 'Stand up', sub: 'Walk around or leave' };
       const s = this.inside.nearest(p);
       return s ? { kind: 'spot', spot: s, label: s.label, sub: s.sub } : null;
     }
     if (this.driving) return { kind: 'exit-car', label: 'Get out of the car', sub: this.car.kmh > 7 ? 'slow down first' : '' };
     let best = null, bestScore = Infinity;
     const dc = Math.hypot(this.car.pos.x - p.x, this.car.pos.z - p.z);
-    if (dc < 3.4) { best = { kind: 'car', label: 'Drive your car', sub: 'FinVora coupe' }; bestScore = dc - 0.5; }
+    if (dc < 3.4) { best = { kind: 'car', label: 'Drive your car', sub: 'Origin coupe' }; bestScore = dc - 0.5; }
     for (const n of this.npcs.npcs) {
       if (n.onDuty) continue; // working at their counter inside
       const dx = n.pos.x - p.x, dz = n.pos.z - p.z, d = Math.hypot(dx, dz);
@@ -327,7 +332,7 @@ export class Game {
       if (dist > INTERACT.doorRange) continue;
       const score = dist < 1.6 ? dist - 1.5 : dist + 0.3; // standing on the door ring always means "enter"
       if (d.type === 'bus') { if (score < bestScore) { bestScore = score; best = { kind: 'bus', door: d, label: 'Take the city bus', sub: `${d.stop.name} stop · ₹10 to ₹30` }; } continue; }
-      if (d.type === 'metro') { if (score < bestScore) { bestScore = score; best = { kind: 'metro', door: d, label: 'Take the FinVora Metro', sub: `${d.station.name} station · ₹20 to ₹40` }; } continue; }
+      if (d.type === 'metro') { if (score < bestScore) { bestScore = score; best = { kind: 'metro', door: d, label: `${d.station.name} metro station`, sub: 'Walk in' }; } continue; }
       if (score < bestScore) { bestScore = score; best = { kind: 'door', door: d, label: d.building.interior === 'home' ? 'Go inside your home' : `Enter ${d.building.name}`, sub: d.building.interior ? 'Walk in' : 'Open now' }; }
     }
     return best;
@@ -339,7 +344,7 @@ export class Game {
     if (t.kind === 'exit-car') return this._exitCar();
     if (t.kind === 'spot') return this._spot(t.spot);
     if (t.kind === 'bus') return this.openBusMenu(t.door.stop);
-    if (t.kind === 'metro') return this.openMetroMenu(t.door.station);
+    if (t.kind === 'metro') return this.enterInterior(`metro:${t.door.station.id}`);
     if (t.kind === 'npc') {
       const n = t.npc;
       if (!n.keyNpc) { this.hud.toast(`Resident: “${n.def.line}”`, { ms: 4500 }); return; }
@@ -347,7 +352,7 @@ export class Game {
       this.player.faceTowards(n.pos.x, n.pos.z);
       if (!this.state.talkedTo.includes(n.def.id)) this.state.talkedTo.push(n.def.id);
       const tree = n.def.dialogue ? DIALOGUES[n.def.dialogue] : buildAgentTree(n.def.id);
-      this._openDialogue(tree, { name: n.def.name, role: n.def.hasName ? n.def.role : 'FinVora helper', color: n.def.look.shirt }, () => n.endTalk(), n.def.id);
+      this._openDialogue(tree, { name: n.def.name, role: n.def.hasName ? n.def.role : 'Origin helper', color: n.def.look.shirt }, () => n.endTalk(), n.def.id);
     } else {
       const b = t.door.building;
       if (!this.state.visited.includes(b.id)) { this.state.visited.push(b.id); this._persist(); }
@@ -390,9 +395,11 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- interiors
-  enterInterior(key) {
+  enterInterior(key, where = 'street', dir = 0) {
     if (this.driving || this.ride) return;
-    const it = (this.interiors[key] ||= new Interior(key, { environment: this.envMap, market: this.market }));
+    const prevInside = this.inside;
+    const it = (this.interiors[key] ||= key.startsWith('metro:') ? new MetroStation(key.slice(6), { environment: this.envMap }) : key.startsWith('theatre:') ? new CinemaHall(key.slice(8), { environment: this.envMap }) : new Interior(key, { environment: this.envMap, market: this.market }));
+    if (it.isMetro && where === 'platform') it.arriveWith(dir);
     this.inside = it;
     if (key === 'home') {
       const c = this.fin.garage.find((x) => x.id === this.state.activeCar) || this.fin.garage[0];
@@ -400,36 +407,120 @@ export class Game {
     }
     this.player.scene = it.scene; it.scene.add(this.player.object);
     this.player.collision = it.collision; this.cam.collision = it.collision;
-    this._camDist = this.cam.targetDistance;
-    this.player.place(it.spawn.x, it.spawn.z, it.spawn.yaw);
-    this.cam.targetDistance = 4.4; this.cam.pitch = 0.2; this.cam.snapBehind(it.spawn.yaw);
+    if (!prevInside) this._camDist = this.cam.targetDistance;
+    const sp = it.spawnAt ? it.spawnAt(where) : it.spawn;
+    this.player.place(sp.x, sp.z, sp.yaw);
+    this.cam.targetDistance = 4.4; this.cam.pitch = 0.2; this.cam.snapBehind(sp.yaw);
     this.hud.setInside(it.def.title);
     this.hud.setSpeed(null);
-    if (key === 'home') this.hud.toast('Welcome home. Laptop, wardrobe, bed, TV and your garage are all here.', { gold: true, ms: 5000 });
+    if (it.isTheatre) this._startFilm(it);
+    else if (it.isMetro) { if (where === 'street') this.hud.toast(`${it.station.name} station. Buy a token or smart card, tap in at the gates, then wait on the platform.`, { gold: true, ms: 6000 }); }
+    else if (key === 'home') this.hud.toast('Welcome home. Laptop, wardrobe, bed, TV and your garage are all here.', { gold: true, ms: 5000 });
     else this.hud.toast(`${it.def.title}. Walk to a counter and press ${this.input.touch ? 'TALK' : 'E'}. Agents serve 9 am to 6 pm; the desk team covers other hours.`, { gold: true, ms: 6000 });
-    this._tutorialEvent('enter');
+    this._tutorialEvent('enter', 0, it.building?.id || key);
   }
 
   exitInterior() {
     const it = this.inside; if (!it) return;
+    if (it === this.interiors.home) setTimeout(() => this._tutorialEvent('leave-home'), 0);
+    if (it.isTheatre) {
+      // leaving a screen: back into the Cineplex lobby, by that screen's door
+      if (this.theatreSeat) this._standUp();
+      it.stop(); this._theatreUi(null);
+      this.inside = null;
+      this.enterInterior('cinema');
+      const door = this.inside.screenDoors?.[it.film.id];
+      if (door) { this.player.place(door.x, door.z + 1.2, 0); this.cam.snapBehind(0); }
+      return;
+    }
     this.inside = null;
     this.player.scene = this.scene; this.scene.add(this.player.object);
     this.player.collision = this.collision; this.cam.collision = this.collision;
-    const d = doorPoint(it.building, 2.4);
-    this.player.place(d.x, d.z, d.face + Math.PI);
-    this.cam.targetDistance = this._camDist || 7.5; this.cam.snapBehind(d.face + Math.PI);
+    if (it.isMetro) {
+      if (this.metro.trip && this.metro.trip.from === it.station.id) { if (this.metro.trip.token) this.metro.token = this.metro.trip.token; this.metro.trip = null; }
+      const md = this.city.metro.find((x) => x.id === it.station.id).door;
+      this.player.place(md.x + 1.4, md.z, Math.PI / 2); this.cam.targetDistance = this._camDist || 7.5; this.cam.snapBehind(Math.PI / 2);
+    } else {
+      const d = doorPoint(it.building, 2.4);
+      this.player.place(d.x, d.z, d.face + Math.PI);
+      this.cam.targetDistance = this._camDist || 7.5; this.cam.snapBehind(d.face + Math.PI);
+    }
     this.hud.setInside(null);
     this._persist();
   }
 
+  // ---------------------------------------------------------------- Cineplex screens
+  _theatreSpot(s) {
+    const it = this.inside;
+    if (s.kind === 'theatre') {
+      const m = filmById[s.film], held = (this.state.cinema ||= { tickets: {} }).tickets;
+      if (held[m.id] !== this.fin.date) {
+        this.hud.toast((m.price[0] ? `You need a ticket for ${m.title} (from ₹${m.price[0]}). Buy one at the Box Office.` : `You need a ticket for ${m.title}. Tickets are free at the Box Office.`), { ms: 5000 });
+        const c = it.counters?.find((x) => x.def.id === 'cine-tickets');
+        if (c) { this.player.faceTowards(c.spot?.x ?? 0, c.spot?.z ?? 0); }
+        return true;
+      }
+      audioContext()?.resume?.(); // unlock sound inside this tap
+      this.enterInterior(`theatre:${m.id}`);
+      return true;
+    }
+    if (s.kind === 'seat') {
+      const seat = new THREE.Group(); seat.position.set(s.seat.x, 0, s.seat.z); seat.rotation.y = Math.PI; it.scene.add(seat);
+      this.player.seatIn(seat, { x: 0, y: 0.5, z: 0.05, pose: 'sit' });
+      this.player.pos.x = s.seat.x; this.player.pos.z = s.seat.z; this.player.yaw = Math.PI;
+      this.theatreSeat = seat;
+      this.cam.firstPerson = 1.15; this.player.object.visible = false; this.cam.pitch = -0.3; this.cam.snapBehind(Math.PI);
+      this.hud.toast('Enjoy the show! Look around freely. Tap STAND (or press E) to get up.', { ms: 3500 });
+      return true;
+    }
+    if (s.kind === 'stand') { this._standUp(); return true; }
+    return false;
+  }
+
+  _standUp() {
+    const seat = this.theatreSeat; if (!seat) return;
+    this.theatreSeat = null; this.cam.firstPerson = 0; this.cam.pitch = 0.2;
+    this.player.standUp(); this.player.object.visible = true;
+    this.player.place(seat.position.x, seat.position.z + 0.95, Math.PI);
+    seat.parent?.remove(seat);
+    this.cam.targetDistance = 4.4;
+  }
+
+  _startFilm(it) {
+    it.onError = (msg) => { this._theatreUi(it); this.hud.toast(msg, { ms: 8000 }); };
+    const p = it.start();
+    it.setMuted(!!this.state.cinemaMuted);
+    this._theatreUi(it);
+    const fail = (e) => { if (e && e.name === 'NotAllowedError') this._theatreUi(it, true); };
+    if (p && p.catch) p.catch(fail);
+    this.hud.toast(`Screen ${it.screenNo} IMAX · ${it.film.title}. Walk anywhere and sit in any free seat. Origin Surround 3D sound is on.`, { gold: true, ms: 6000 });
+  }
+
+  /** Mute toggle while in a screen, and a "tap to start" button if the browser blocked playback. */
+  _theatreUi(it, blocked = false) {
+    this._thUi?.remove(); this._thUi = null;
+    if (!it) return;
+    const ui = el(`<div class="theatre-ui">${blocked ? '<button class="fw-btn primary" data-play>▶ Tap to start the film with sound</button>' : ''}<button class="glass icon-btn" data-mute aria-label="Mute">${this.state.cinemaMuted ? '🔇' : '🔊'}</button></div>`);
+    ui.querySelector('[data-mute]').addEventListener('click', () => { this.state.cinemaMuted = !this.state.cinemaMuted; it.setMuted(this.state.cinemaMuted); ui.querySelector('[data-mute]').textContent = this.state.cinemaMuted ? '🔇' : '🔊'; this._persist(); });
+    ui.querySelector('[data-play]')?.addEventListener('click', () => { audioContext()?.resume?.(); it.video.play().then(() => this._theatreUi(it)).catch((e) => this.hud.toast(e && e.name === 'NotAllowedError' ? 'The browser is still blocking sound. Tap the screen once, then try again.' : `The trailer could not load (${it.film.clip}). Keep the "trailers" folder next to index.html.`, { ms: 7000 })); });
+    this.hudRoot.appendChild(ui); this._thUi = ui;
+  }
+
   _spot(s) {
     const it = this.inside;
-    if (s.kind === 'exit') return this.exitInterior();
+    if (this._theatreSpot(s)) return;
+    if (s.kind === 'exit') {
+      if (it.isMetro && it.paidSide(this.player.pos)) return this.hud.toast('Tap out at the exit gates first.');
+      return this.exitInterior();
+    }
+    if (s.kind === 'metro') return this._metroSpot(s);
     if (s.kind === 'counter') {
       const c = s.counter, token = it.issueToken(c), who = it.serving(c, this.hour);
       const b = it.counterPanel(c, this.hour); b.staffId = who ? who.id : null;
       this.player.faceTowards(c.x - Math.sin(c.face) * 2, c.z - Math.cos(c.face) * 2);
-      this.hud.toast(`Token ${token}: please go to counter ${c.number}. ${who ? `${who.name} will help you.` : 'The desk team will help you.'}`, { ms: 3500 });
+      if (c.def.helper && !who) this.hud.toast(`${c.def.helper.name}: ${c.def.helper.tip}`, { gold: true, ms: 7000 });
+      else if (c.def.cabin) this.hud.toast(who ? `${who.name} welcomes you into the cabin.` : 'The assistant is covering the cabin after office hours.', { ms: 3500 });
+      else this.hud.toast(`Token ${token}: please go to counter ${c.number}. ${who ? `${who.name} will help you.` : 'The desk team will help you.'}`, { ms: 3500 });
       return this.openBuilding(b);
     }
     if (s.kind === 'reception') {
@@ -437,10 +528,10 @@ export class Game {
       return this.hud.toast(`Reception: ${lines}`, { ms: 9000 });
     }
     switch (s.action) {
-      case 'laptop': return this.openPortfolio();
+      case 'laptop': this._tutorialEvent('laptop'); return this.openPortfolio();
       case 'wardrobe': return this.openPhone('avatar');
-      case 'tv': return this.openBuilding({ id: 'tv', name: 'FinVora Business · Live', blurb: 'Simulated market news and prices on your TV.', services: ['market-board', 'results'] });
-      case 'fridge': return this.hud.toast('A cold mango lassi. Cooking at home is one of the easiest ways to save money.');
+      case 'tv': return this.openBuilding({ id: 'tv', name: 'Origin Business · Live', blurb: 'Simulated market news and prices on your TV.', services: ['market-board', 'results'] });
+      case 'fridge': this.hud.toast('A cold mango lassi. Cooking at home is one of the easiest ways to save money.'); return this.openBuilding({ id: 'home-kitchen', name: 'Kitchen · groceries and bills', blurb: 'Order groceries online and pay your monthly bills from home.', services: ['supermart'] });
       case 'bed': {
         this.state.clockHour = 7; this.clock.t = 0; this._advanceSim(1);
         return this.hud.toast(`Good morning! It is 7:00 am on ${this.fin.date}.`, { gold: true });
@@ -450,7 +541,8 @@ export class Game {
         this._parkCarAt(gpos.x, gpos.z, gpos.yaw); this._enterCar(); return undefined;
       }
       case 'bell': return this.hud.toast(this.fin.marketOpen() ? 'Ding! The market is open (9:15 am to 3:30 pm).' : 'Ding! The market is closed now. It opens at 9:15 am on weekdays.', { gold: true });
-      case 'board': return this.openBuilding({ id: 'board', name: 'FinVora Stock Exchange · Market board', blurb: 'Live simulated prices for every listed company and ETF.', services: ['market-board'] });
+      case 'formulas': return this.openBuilding({ id: 'formulas', name: 'Origin Calculator Centre · Formula wall', blurb: 'Every calculator in the city with its formula. Simulated, educational, not financial advice.', services: ['all-calcs'] });
+      case 'board': return this.openBuilding({ id: 'board', name: 'Origin Stock Exchange · Market board', blurb: 'Live simulated prices for every listed company and ETF.', services: ['market-board'] });
       default: return undefined;
     }
   }
@@ -458,7 +550,7 @@ export class Game {
   talkTo(id) {
     const def = npcById[id]; if (!def) return;
     const tree = def.dialogue ? DIALOGUES[def.dialogue] : buildAgentTree(def.id);
-    this._openDialogue(tree, { name: def.name, role: def.hasName ? def.role : 'FinVora helper', color: def.look.shirt }, null, def.id);
+    this._openDialogue(tree, { name: def.name, role: def.hasName ? def.role : 'Origin helper', color: def.look.shirt }, null, def.id);
   }
 
   // ---------------------------------------------------------------- bus and rickshaw rides
@@ -467,34 +559,149 @@ export class Game {
     const options = BUS_STOPS.map((s, i) => ({ s, stops: (i - i0 + n) % n })).filter((o) => o.stops > 0)
       .map((o) => ({ value: o.s.id, label: o.s.name, sub: `${o.stops} stop${o.stops > 1 ? 's' : ''} · fare ₹${FARES.bus(o.stops)}` }));
     this._setOverlay(true);
-    this.panels.choice({ title: `Bus stop: ${stop.name}`, sub: 'FinVora City Bus loops through 7 stops. Pay by UPI, card or cash from your wallet (fares are illustrative).', options,
+    this.panels.choice({ title: `Bus stop: ${stop.name}`, sub: 'Origin City Bus loops through 7 stops. Pay by UPI, card or cash from your wallet (fares are illustrative).', options,
       onPick: (id) => this.startBus(stop, BUS_STOPS.find((s) => s.id === id)), onClose: () => this._setOverlay(false) });
   }
 
-  // ---------------------------------------------------------------- FinVora Metro (fast travel between stations)
-  openMetroMenu(st) {
-    const i0 = METRO_STATIONS.findIndex((s) => s.id === st.id);
-    const options = METRO_STATIONS.map((s, i) => ({ s, n: Math.abs(i - i0) })).filter((o) => o.n > 0)
-      .map((o) => ({ value: o.s.id, label: o.s.name, sub: `${o.n} station${o.n > 1 ? 's' : ''} · token ₹${metroFare(o.n)} · about ${2 + o.n * 2} min` }));
-    this._setOverlay(true);
-    this.panels.choice({ title: `FinVora Metro · ${st.name}`, sub: 'Blue Line, every 4 minutes. Buy a token by UPI, card or from your wallet (fares are illustrative).', options,
-      onPick: (id) => this.rideMetro(st, METRO_STATIONS.find((s) => s.id === id)), onClose: () => this._setOverlay(false) });
+  // ---------------------------------------------------------------- Origin Metro: buy, tap in, wait, ride, tap out
+  get metro() { return (this.state.metro ||= { card: null, token: null, trip: null }); }
+
+  _metroSpot(s) {
+    const it = this.inside, st = it.station, m = this.metro;
+    if (s.act === 'ticket') return this._metroTickets(st);
+    if (s.act === 'board-info') {
+      const n = Math.ceil(it.nextTrainIn());
+      return this.hud.toast(m.trip ? (n ? `Next train towards ${terminalFor(it.dir).name} in ${n} seconds. Stand behind the yellow line.` : 'Doors are open: walk to a door and board.') : 'Tap in at the entry gates first.', { ms: 3500 });
+    }
+    if (s.act === 'tapin') {
+      if (m.trip) return this.hud.toast('You have already tapped in. Head to the platform.');
+      const tok = m.token && m.token.from === st.id ? m.token : null;
+      let mode, dir;
+      if (tok) { mode = 'token'; dir = directionTo(st.id, tok.to); }
+      else if (m.card && m.card.balance >= CARD.minBalance) mode = 'card';
+      else if (m.card) return this.hud.toast(`Card balance ₹${m.card.balance}. Keep at least ₹${CARD.minBalance} to enter: top up at the counter or a machine.`, { ms: 5000 });
+      else if (m.token) return this.hud.toast(`Your token is for ${stationName(m.token.from)} to ${stationName(m.token.to)}. Buy a new token here.`, { ms: 5000 });
+      else return this.hud.toast('Gate closed. Buy a token or a smart card at the ticket counter or a machine first.', { ms: 4500 });
+      const pass = (d) => {
+        m.trip = { from: st.id, mode, dir: d, token: tok ? { ...tok } : null };
+        if (tok) m.token = null;
+        it.openGate(); it.setDirection(d);
+        this.player.place(s.x, s.z - 3.6, 0); this.cam.snapBehind(0);
+        this.hud.toast(`Beep! ${mode === 'card' ? `Card balance ₹${m.card.balance}.` : 'Token accepted.'} Platform 1, trains towards ${terminalFor(d).name}.`, { gold: true, ms: 4500 });
+        this._persist();
+      };
+      if (mode === 'token') return pass(dir);
+      const idx = stationIndex(st.id), opts = [];
+      if (idx < METRO_STATIONS.length - 1) opts.push({ value: '1', label: `Towards ${terminalFor(1).name}`, sub: 'Eastbound' });
+      if (idx > 0) opts.push({ value: '-1', label: `Towards ${terminalFor(-1).name}`, sub: 'Westbound' });
+      if (opts.length === 1) return pass(Number(opts[0].value));
+      this._setOverlay(true);
+      return this.panels.choice({ title: 'Which way are you going?', sub: 'Smart card: the fare is worked out when you tap out.', options: opts, onPick: (v) => { this._setOverlay(false); pass(Number(v)); }, onClose: () => this._setOverlay(false) });
+    }
+    if (s.act === 'tapout') {
+      const trip = m.trip;
+      if (!trip) return this.hud.toast('Tap out is for passengers arriving here. To travel, tap in at the entry gates.');
+      const n = stopsBetween(trip.from, st.id);
+      if (n === 0) { m.trip = null; if (trip.token) m.token = trip.token; }
+      else if (trip.mode === 'card') {
+        const fare = cardFare(n); m.card.balance -= fare; m.card.trips++;
+        this.fin.ledgerNote?.(`Metro card fare ₹${fare}`);
+        this.hud.toast(`Beep! ₹${fare} deducted (10% card discount). Card balance ₹${m.card.balance}.`, { gold: true, ms: 4500 });
+        m.trip = null;
+      } else {
+        const paid = stopsBetween(trip.token.from, trip.token.to), extra = metroFare(n) - metroFare(paid);
+        if (extra > 0) { try { this.fin.travel(extra, `Metro excess fare to ${st.name}`); this._walletHud(); } catch (e) { return this.hud.toast(e.message); } }
+        this.hud.toast(extra > 0 ? `Token collected. You travelled past your stop: excess fare ₹${extra} paid.` : 'Token collected. Thank you for travelling with Origin Metro!', { gold: true, ms: 4500 });
+        m.trip = null;
+      }
+      it.openGate(); this.player.place(s.x, s.z + 3.6, Math.PI); this.cam.snapBehind(Math.PI);
+      this._saveFinance(); this._persist();
+      return undefined;
+    }
+    if (s.act === 'board') {
+      if (!m.trip) return this.hud.toast('Tap in first.');
+      if (!it.canBoard()) return this.hud.toast('The doors are closing. Wait for the next train.');
+      return this._metroRide(st.id, it.train.dir);
+    }
+    return undefined;
   }
 
-  rideMetro(from, to) {
-    const n = Math.abs(METRO_STATIONS.indexOf(to) - METRO_STATIONS.indexOf(from)), fare = metroFare(n);
-    try { this.fin.travel(fare, `Metro token: ${from.name} to ${to.name}`); } catch (e) { this.hud.toast(e.message, { ms: 4500 }); return; }
-    this._walletHud(); this._saveFinance();
-    const dest = this.city.metro.find((m) => m.id === to.id).door;
-    const fade = this._fade ||= (() => { const d = el('<div class="metro-fade"><div class="metro-fade-in"><div class="metro-roundel">M</div><div data-t></div></div></div>'); document.body.appendChild(d); return d; })();
-    fade.querySelector('[data-t]').textContent = `Blue Line to ${to.name}…`;
-    fade.classList.add('on');
+  _metroTickets(st) {
+    const m = this.metro, here = stationIndex(st.id);
+    const opts = METRO_STATIONS.filter((x) => x.id !== st.id).map((x) => { const n = stopsBetween(st.id, x.id); return { value: `t:${x.id}`, label: `Token to ${x.name}`, sub: `${n} stop${n > 1 ? 's' : ''} · ₹${metroFare(n)} · single journey, valid until used` }; });
+    if (!m.card) opts.push({ value: 'card', label: `Smart card · ₹${CARD.price}`, sub: `₹${CARD.deposit} refundable deposit + ₹${CARD.price - CARD.deposit} balance. 10% off every ride, no queue.` });
+    else for (const a of CARD.topups) opts.push({ value: `top:${a}`, label: `Top up card by ₹${a}`, sub: `Balance now ₹${m.card.balance} · ${m.card.trips} trips so far` });
     this._setOverlay(true);
-    setTimeout(() => {
-      this.player.place(dest.x + 1.2, dest.z, Math.PI / 2); this.cam.snapBehind(Math.PI / 2);
-      this.state.clockHour = (this.state.clockHour + (2 + n * 2) / 60) % 24;
-      setTimeout(() => { fade.classList.remove('on'); this._setOverlay(false); this.hud.toast(`${to.name}. Token ₹${fare} paid. Mind the gap!`, { gold: true }); this._persist(); }, 700);
-    }, 1300);
+    this.panels.choice({
+      title: `Tickets · ${st.name}`, sub: `${m.token ? `You hold a token ${stationName(m.token.from)} to ${stationName(m.token.to)}. ` : ''}Fares are illustrative and paid from your simulated wallet.`, options: opts,
+      onClose: () => this._setOverlay(false),
+      onPick: (v) => {
+        this._setOverlay(false);
+        try {
+          if (v.startsWith('t:')) {
+            const to = v.slice(2), n = stopsBetween(st.id, to), fare = metroFare(n);
+            this.fin.travel(fare, `Metro token: ${st.name} to ${stationName(to)}`);
+            m.token = { from: st.id, to, fare, date: this.fin.date };
+            this.hud.toast(`Token bought: ${st.name} to ${stationName(to)} (₹${fare}). Tap in at the entry gates, now or later.`, { gold: true, ms: 5000 });
+          } else if (v === 'card') {
+            this.fin.travel(CARD.price, 'Origin Metro smart card');
+            m.card = { balance: CARD.price - CARD.deposit, deposit: CARD.deposit, trips: 0 };
+            this.hud.toast(`Smart card issued with ₹${m.card.balance} balance. Tap it at the gates.`, { gold: true, ms: 5000 });
+          } else if (v.startsWith('top:')) {
+            const a = Number(v.slice(4)); this.fin.travel(a, 'Metro card top-up'); m.card.balance += a;
+            this.hud.toast(`Card topped up. Balance ₹${m.card.balance}.`, { gold: true });
+          }
+          this._walletHud(); this._saveFinance(); this._persist();
+        } catch (e) { this.hud.toast(e.message, { ms: 4500 }); }
+      },
+    });
+    void here;
+  }
+
+  /** The ride: an in-train view with the line diagram, announcements and a "get off" button. */
+  _metroRide(fromId, dir) {
+    const m = this.metro, trip = m.trip;
+    const i0 = stationIndex(fromId), last = dir > 0 ? METRO_STATIONS.length - 1 : 0;
+    const target = trip.mode === 'token' ? stationIndex(trip.token.to) : null;
+    const ov = this._rideOv ||= (() => { const d = el(`<div class="metro-ride"><div class="mr-sky"><i></i><i></i></div><div class="mr-card glass"><div class="mr-top"><span class="metro-roundel sm">M</span><div><b>Origin Metro · Blue Line</b><div class="small muted" data-dir></div></div></div><div class="mr-line" data-line></div><div class="mr-msg" data-msg></div><div class="mr-btns"><button class="fw-btn primary" data-off>Get off here</button><button class="fw-btn" data-skip>Skip ahead ›</button></div><div class="small muted">Fares and journey times are illustrative. Mind the gap.</div></div></div>`); document.body.appendChild(d); return d; })();
+    $(ov, '[data-dir]').textContent = `Towards ${terminalFor(dir).name}${trip.mode === 'token' ? ` · token to ${stationName(trip.token.to)}` : ' · smart card'}`;
+    const line = $(ov, '[data-line]');
+    line.innerHTML = METRO_STATIONS.map((x, i) => `<div class="mr-st ${i === i0 ? 'from' : ''} ${i === target ? 'to' : ''}" data-i="${i}"><i></i><span>${esc(x.name)}</span></div>`).join('') + '<b class="mr-train" data-train></b>';
+    const train = $(ov, '[data-train]'), msg = $(ov, '[data-msg]'), off = $(ov, '[data-off]'), skip = $(ov, '[data-skip]');
+    const posOf = (i) => `${(i / (METRO_STATIONS.length - 1)) * 100}%`;
+    ov.classList.add('on'); this._setOverlay(true); this.riding = true;
+    let i = i0, phase = 'run', t = 0, wantOff = false;
+    const SEG = 5, STOP = 2.6;
+    const say = (h) => { msg.innerHTML = h; };
+    say(`Doors closing. Next station: <b>${esc(METRO_STATIONS[i + dir].name)}</b>.`);
+    off.disabled = true;
+    off.onclick = () => { wantOff = true; off.disabled = true; say(`You will get off at <b>${esc(METRO_STATIONS[phase === 'stop' ? i : i + dir].name)}</b>.`); if (phase === 'stop') t = STOP; };
+    skip.onclick = () => { t = phase === 'run' ? SEG : STOP; };
+    const finish = (at) => {
+      clearInterval(timer); ov.classList.remove('on'); this.riding = false; this._setOverlay(false);
+      this.state.clockHour = (this.state.clockHour + (Math.abs(at - i0) * 2.5) / 60) % 24;
+      const st = METRO_STATIONS[at];
+      this.enterInterior(`metro:${st.id}`, 'platform', dir);
+      this.hud.toast(`This is ${st.name}. Tap out at the exit gates.`, { gold: true, ms: 4500 });
+    };
+    const timer = setInterval(() => {
+      t += 0.1;
+      if (phase === 'run') {
+        train.style.left = `calc(${posOf(i)} + (${posOf(i + dir)} - ${posOf(i)}) * ${Math.min(1, t / SEG)})`;
+        if (trip.mode === 'card' && !wantOff) off.disabled = false;
+        if (t >= SEG) { i += dir; phase = 'stop'; t = 0; train.style.left = posOf(i);
+          const st = METRO_STATIONS[i];
+          const end = i === last, mustOff = end || i === target || wantOff;
+          say(mustOff ? `This is <b>${esc(st.name)}</b>. ${end ? 'This train terminates here. ' : ''}Please get off.` : `This is <b>${esc(st.name)}</b>. Doors open on the left.${trip.mode === 'card' ? ' Tap "Get off here" to leave.' : ''}`);
+          if (mustOff) { setTimeout(() => finish(i), 900); clearInterval(timer); return; }
+          off.disabled = trip.mode !== 'card';
+        }
+      } else if (t >= STOP) {
+        if (wantOff) return finish(i);
+        phase = 'run'; t = 0; off.disabled = trip.mode !== 'card';
+        say(`Next station: <b>${esc(METRO_STATIONS[i + dir].name)}</b>.`);
+      }
+    }, 100);
   }
 
   startBus(from, to) {
@@ -544,6 +751,7 @@ export class Game {
   _svcCtx() {
     return {
       fin: this.fin,
+      game: this,
       wear: (wid) => this.wear(wid),
       activeCar: () => this.state.activeCar,
       useCar: (id) => {
@@ -580,7 +788,7 @@ export class Game {
   callNpc(id) {
     const n = this.npcs.byId(id); if (!n) return;
     const tree = n.def.dialogue ? DIALOGUES[n.def.dialogue] : buildAgentTree(n.def.id);
-    this._openDialogue(tree, { name: n.def.name, role: `${n.def.hasName ? n.def.role : 'FinVora helper'} · on call`, color: n.def.look.shirt }, null, n.def.id);
+    this._openDialogue(tree, { name: n.def.name, role: `${n.def.hasName ? n.def.role : 'Origin helper'} · on call`, color: n.def.look.shirt }, null, n.def.id);
   }
 
   computeLook() {
@@ -701,7 +909,7 @@ export class Game {
 
   newsText() {
     const n = this.market.news.slice(-3).reverse();
-    if (!n.length) return 'No big stories yet today. Markets are calm. Remember, every headline in FinVora is simulated.';
+    if (!n.length) return 'No big stories yet today. Markets are calm. Remember, every headline in Origin is simulated.';
     return 'Latest simulated headlines: ' + n.map((x) => `${x.date}: ${x.text} (${x.move >= 0 ? '+' : ''}${(x.move * 100).toFixed(1)}%)`).join(' · ') + '. None of this is real news.';
   }
 
@@ -736,7 +944,8 @@ export class Game {
     const h = this.hour;
     const greeting = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     const names = Object.fromEntries(KEY_NPCS.map((n) => [n.id, n.name]));
-    this.dialogue.show(tree, speaker, { firstName: this.profile.fullName.split(' ')[0], greeting, self: speaker.name, names, newsText: () => this.newsText() }, {
+    const askAI = (q) => { this._pendingAsk = q; this.dialogue.close(); setTimeout(() => { if (this.panels.open) this.panels.close(); this._setOverlay(false); this.openPhone('ask'); }, 0); };
+    this.dialogue.show(tree, speaker, { firstName: this.profile.fullName.split(' ')[0], greeting, self: speaker.name, names, newsText: () => this.newsText(), askAI }, {
       agentId,
       onFind: (id) => this._findNpc(id),
       onService: (bid) => { const b = buildingById[bid]; if (!b) return; const d = doorPoint(b); this.waypoint = { id: b.id, name: b.name, x: d.x, z: d.z, side: b.door }; this.hud.toast(`Waypoint set: ${b.name}`); },
@@ -750,36 +959,64 @@ export class Game {
     });
   }
 
-  // ---------------------------------------------------------------- tutorial
+  // ---------------------------------------------------------------- demo and guided tour
+  showDemo() {
+    if (this.demoOpen) return;
+    this.demoOpen = true; const was = this.input.enabled; this.input.enabled = false;
+    showDemo(document.body, { touch: this.input.touch, onDone: () => { this.demoOpen = false; this.input.enabled = was || true; this._renderTutorial(); } });
+  }
+
+  restartTour() { this.state.tutorial = { done: false, step: 0 }; this._persist(); this.showDemo(); }
+
+  _tourSteps() {
+    const touch = this.input.touch, E = touch ? 'tap TALK' : 'press E';
+    return [
+      { text: touch ? 'Use the joystick on the left to walk around your home.' : 'Walk with W A S D. Hold Shift to run.' },
+      { text: touch ? 'Drag on the right side of the screen to look around.' : 'Drag with the mouse to look around. Scroll to zoom.' },
+      { text: `Walk to the desk and ${E} to open your laptop: your wallet, portfolio and net worth.` },
+      { text: `Head out: walk to the front door and ${E} to step into the city.` },
+      { text: `Follow the blue route to Origin Bank and ${E} at the door. Accounts, FDs and loans live here.`, target: 'bank' },
+      { text: `Next door: the Stock Exchange. Follow the route and ${E} to go in. Shares, ETFs and IPOs.`, target: 'stock-exchange' },
+      { text: `Last stop: the Cineplex. Get a free ticket at the Box Office and watch a Money Short.`, target: 'cinema' },
+    ];
+  }
+
   _renderTutorial() {
     this.tutorialEl?.remove();
     const t = this.state.tutorial;
-    if (t.done) return;
-    const touch = this.input.touch;
-    const steps = [
-      touch ? 'Use the joystick on the left to walk around Compound Square.' : 'Walk with W A S D. Hold Shift to run.',
-      touch ? 'Drag on the right side of the screen to look around.' : 'Drag with the mouse to look around. Scroll to zoom.',
-      `Walk up to someone with a name tag, or a glowing doorway, and ${touch ? 'tap TALK' : 'press E'}. Tap your wallet any time for your portfolio.`,
-    ];
-    this.tutorialEl = el(`<div class="glass tutorial"><span class="step">${t.step + 1}/3</span><p>${esc(steps[t.step])}</p></div>`);
+    if (t.done || this.demoOpen) return;
+    const steps = this._tourSteps(), st = steps[t.step];
+    if (!st) { t.done = true; return; }
+    if (st.target && (!this.waypoint || this.waypoint.tour)) {
+      const b = buildingById[st.target];
+      if (b) { const d = doorPoint(b); this.waypoint = { id: b.id, name: b.name, x: d.x, z: d.z, side: b.door, tour: true }; }
+    }
+    this.tutorialEl = el(`<div class="glass tutorial"><span class="step">${t.step + 1}/${steps.length}</span><p>${esc(st.text)}</p><button class="tut-skip" aria-label="Skip the tour">Skip</button></div>`);
+    this.tutorialEl.querySelector('.tut-skip').addEventListener('click', (e) => { e.stopPropagation(); t.done = true; this.tutorialEl.remove(); if (this.waypoint?.tour) this.waypoint = null; this._persist(); });
     this.hudRoot.appendChild(this.tutorialEl);
     this.tutorialAcc = 0;
   }
 
-  _tutorialEvent(kind, amount = 0) {
+  _tutorialEvent(kind, amount = 0, info = null) {
     const t = this.state.tutorial;
-    if (t.done) return;
+    if (t.done || this.demoOpen) return;
+    const steps = this._tourSteps();
     const advance = () => {
+      if (this.waypoint?.tour) this.waypoint = null;
       t.step++;
-      if (t.step >= 3) {
+      if (t.step >= steps.length) {
         t.done = true; this.tutorialEl?.remove();
-        this.hud.toast('Tutorial complete. Every building is open. Open the map (M) to explore, and press P for your portfolio.', { gold: true, ms: 6000 });
+        this.hud.toast('Tour complete! The whole city is yours. Open the map (M) to explore, and press P for your portfolio.', { gold: true, ms: 6500 });
         this._persist();
-      } else this._renderTutorial();
+      } else { this._renderTutorial(); this._persist(); }
     };
-    if (t.step === 0 && kind === 'move') { this.tutorialAcc += amount; if (this.tutorialAcc > 5) advance(); }
+    const st = steps[t.step];
+    if (t.step === 0 && kind === 'move') { this.tutorialAcc += amount; if (this.tutorialAcc > 4) advance(); }
     else if (t.step === 1 && kind === 'look') { this.tutorialAcc += amount; if (this.tutorialAcc > 1.2) advance(); }
-    else if (t.step === 2 && kind === 'interact') advance();
+    else if (t.step === 2 && kind === 'laptop') advance();
+    else if (t.step === 3 && kind === 'leave-home') advance();
+    else if (st?.target && st.target !== 'cinema' && kind === 'enter' && info === st.target) advance();
+    else if (st?.target === 'cinema' && kind === 'ticket') advance();
   }
 
   // ---------------------------------------------------------------- loop
@@ -823,10 +1060,12 @@ export class Game {
       // Fuel: the active vehicle burns fuel with distance; an empty tank limits it to a crawl.
       const lvl = this.fin.useFuel(this.state.activeCar, Math.abs(this.car.speed) * dt);
       this.car.outOfFuel = lvl <= 0;
-      if (lvl < 0.12 && !this._fuelWarned) { this._fuelWarned = true; this.hud.toast(lvl <= 0 ? 'Out of fuel! Crawl to FinVora Fuels (marked on your map).' : 'Fuel is low. Head to FinVora Fuels near the west side of the centre.', { ms: 5000 }); }
+      if (lvl < 0.12 && !this._fuelWarned) { this._fuelWarned = true; this.hud.toast(lvl <= 0 ? 'Out of fuel! Crawl to Origin Fuels (marked on your map).' : 'Fuel is low. Head to Origin Fuels near the west side of the centre.', { ms: 5000 }); }
       if (lvl > 0.3) this._fuelWarned = false;
       this.hud.setSpeed(this.car.kmh, lvl);
       this.cam.ignoreFoliage = true;
+    } else if (this.theatreSeat) {
+      this.cam.ignoreFoliage = false; // seated in a cinema: the camera looks around, the body stays put
     } else {
       this.cam.ignoreFoliage = false;
       this.player.update(dt, inp, this.cam.yaw);
@@ -848,7 +1087,7 @@ export class Game {
       if (res.length) { this._walletHud(); this._saveFinance(); this.hud.toast(`Market open: ${res.filter((r) => r.ok).length} after-market order${res.length > 1 ? 's' : ''} executed${res.some((r) => !r.ok) ? `, ${res.filter((r) => !r.ok).length} rejected` : ''}.`, { gold: true }); }
     }
     for (const n of this.npcs.npcs) n.onDuty = n.keyNpc && duty && !!AGENT_COUNTER[n.def.id];
-    if (this.inside) this.inside.update(dt, hourNow, elapsed);
+    if (this.inside) this.inside.update(dt, hourNow, elapsed, this.camera);
     else {
       this.npcs.update(dt, hourNow, this.player.pos, this.camera, this.preset.cullRange);
       this._peds = this._peds || [];
@@ -862,7 +1101,7 @@ export class Game {
     const target = this.overlayOpen ? null : this._findTarget();
     this.target = target;
     this.hud.setPrompt(this.driving && this.input.touch ? null : target);
-    this.input.setInteractLabel(target ? ({ door: 'ENTER', car: 'DRIVE', 'exit-car': 'EXIT', bus: 'BUS', metro: 'METRO', spot: target.spot?.kind === 'exit' ? 'EXIT' : 'USE' }[target.kind] || 'TALK') : '');
+    this.input.setInteractLabel(target ? ({ door: 'ENTER', car: 'DRIVE', 'exit-car': 'EXIT', bus: 'BUS', metro: 'METRO', spot: target.spot?.kind === 'exit' ? 'EXIT' : target.spot?.kind === 'seat' ? 'SIT' : target.spot?.kind === 'stand' ? 'STAND' : target.spot?.kind === 'theatre' ? 'ENTER' : 'USE' }[target.kind] || 'TALK') : '');
     if (target && inp.pressed.has('interact')) this._interact(target);
 
     // World animation
@@ -888,6 +1127,9 @@ export class Game {
 
     this.hud.setClock(this.hour);
     if (!this.inside) this.hud.drawMinimap(dt, this.player, this._visibleNpcs(), this.waypoint, this.traffic.cars, this.cam.yaw, this.waypoint ? this.gps.route : null);
+    // shadows are redrawn every other frame: half the shadow cost, no visible difference at walking speed
+    const sm = this.renderer.shadowMap;
+    if (sm.enabled) { sm.autoUpdate = false; this._shadowTick = ((this._shadowTick || 0) + 1) % 2; if (this._shadowTick === 0 || this.driving) sm.needsUpdate = true; }
     this.renderer.render(this.inside ? this.inside.scene : this.scene, this.camera);
     this._perf(dt);
   }
@@ -917,6 +1159,16 @@ export class Game {
     }
   }
 
+  /** Phones get a sharper floor: small screens with high DPR look smeared below ~1.3x. */
+  _applyPR(p) {
+    const dpr = window.devicePixelRatio || 1;
+    this.isPhone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.maxPR = this.isPhone ? Math.min(dpr, Math.max(1.5, p.maxPixelRatio)) : Math.min(dpr, p.maxPixelRatio);
+    this.pixelRatio = this.isPhone ? this.maxPR : this.maxPR * p.pixelScale;
+    this.minPR = this.isPhone ? Math.min(this.maxPR, 1) : 0.55;
+    this.renderer.setPixelRatio(this.pixelRatio);
+  }
+
   /** Adaptive resolution: drop render scale when FPS stays low, recover when there is headroom. */
   _perf(dt) {
     const a = this.fpsAcc;
@@ -926,9 +1178,9 @@ export class Game {
     this.hud.setFps(a.fps, this.state.settings.showFps);
     if (document.hidden) return;
     if (a.fps < 28) { a.low++; a.high = 0; } else if (a.fps > 55) { a.high++; a.low = 0; } else { a.low = a.high = 0; }
-    const target = this.maxPR * this.preset.pixelScale;
-    if (a.low >= 2 && this.pixelRatio > 0.55) {
-      this.pixelRatio = Math.max(0.55, this.pixelRatio * 0.85); this.renderer.setPixelRatio(this.pixelRatio); this._resize(); a.low = 0;
+    const target = this.isPhone ? this.maxPR : this.maxPR * this.preset.pixelScale;
+    if (a.low >= 2 && this.pixelRatio > this.minPR) {
+      this.pixelRatio = Math.max(this.minPR, this.pixelRatio * 0.85); this.renderer.setPixelRatio(this.pixelRatio); this._resize(); a.low = 0;
       if (!this._perfWarned && this.state.settings.graphics !== 'low') { this._perfWarned = true; this.hud.toast('Lowering render resolution to keep things smooth. Try Low graphics in Settings.'); }
     } else if (a.high >= 4 && this.pixelRatio < target) {
       this.pixelRatio = Math.min(target, this.pixelRatio * 1.1); this.renderer.setPixelRatio(this.pixelRatio); this._resize(); a.high = 0;

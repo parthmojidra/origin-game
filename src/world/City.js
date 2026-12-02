@@ -7,6 +7,7 @@ import { windowTextures, signTexture, tickerTexture, groundTexture, paverTexture
 import { distToSegment } from './Places.js';
 import { vehicleMesh } from './Traffic.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeStatic, dyn } from './StaticMerge.js';
 import { EXTRA_STYLES, EXTRA_STYLE_NAMES, buildCentralPark, buildMetro, buildSignals, buildStreetProps } from './CityExtras.js';
 
 const BLOCK_HALF = 20; // block spans centre ± 20 (roads are 10 wide)
@@ -16,10 +17,11 @@ const BLOCK_HALF = 20; // block spans centre ± 20 (roads are 10 wide)
  * Registers colliders in `collision`. Returns handles for animation and interaction.
  */
 export function buildCity(scene, collision, { preset, spurs, market }) {
+  const before = new Set(scene.children);
   const city = { doors: [], nightMats: [], lampMat: null, animated: [], tickerCanvas: null };
   const shadows = preset.shadows;
   const win = windowTextures();
-  const B = CITY.blocks, HB = BLOCK_HALF + (5 - CITY.asphaltHalf); // slab half-size reaches the asphalt edge
+  const B = CITY.blocks, BZ = CITY.blocksZ || CITY.blocks, HB = BLOCK_HALF + (5 - CITY.asphaltHalf); // slab half-size reaches the asphalt edge
 
   // ---------- Ground (asphalt) ----------
   const gt = groundTexture(); gt.repeat.set(110, 110);
@@ -32,9 +34,9 @@ export function buildCity(scene, collision, { preset, spurs, market }) {
   const outerMat = new THREE.MeshLambertMaterial({ map: grass.clone() });
   outerMat.map.needsUpdate = true; outerMat.map.repeat.set(0.25, 0.25);
   const ring = new THREE.Shape();
-  const G = CITY.groundHalf, H = CITY.bound - 1;
+  const G = CITY.groundHalf, H = CITY.bound - 1, HZ = (CITY.boundZ ?? CITY.bound) - 1;
   ring.moveTo(-G, -G); ring.lineTo(G, -G); ring.lineTo(G, G); ring.lineTo(-G, G);
-  const hole = new THREE.Path(); hole.moveTo(-H, -H); hole.lineTo(-H, H); hole.lineTo(H, H); hole.lineTo(H, -H); ring.holes.push(hole);
+  const hole = new THREE.Path(); hole.moveTo(-H, -HZ); hole.lineTo(-H, HZ); hole.lineTo(H, HZ); hole.lineTo(H, -HZ); ring.holes.push(hole);
   const outer = new THREE.Mesh(new THREE.ShapeGeometry(ring).rotateX(-Math.PI / 2), outerMat);
   outer.position.y = 0.03; outer.receiveShadow = shadows;
   scene.add(outer);
@@ -42,15 +44,15 @@ export function buildCity(scene, collision, { preset, spurs, market }) {
   // ---------- Blocks: one instanced pavement slab + kerb per block ----------
   const pav = paverTexture(); pav.repeat.set(11, 11);
   const blockPts = [];
-  for (const bx of B) for (const bz of B) blockPts.push([bx, bz, 0]);
+  for (const bx of B) for (const bz of BZ) blockPts.push([bx, bz, 0]);
   const slabs = instanced(new THREE.BoxGeometry(HB * 2, 0.08, HB * 2), new THREE.MeshLambertMaterial({ map: pav }), blockPts, 0.04);
   slabs.receiveShadow = shadows; scene.add(slabs);
   scene.add(instanced(new THREE.BoxGeometry(HB * 2 + 0.4, 0.06, HB * 2 + 0.4), new THREE.MeshLambertMaterial({ color: 0x6d6b66 }), blockPts, 0.03));
 
   // ---------- Road markings (instanced) ----------
-  const E = CITY.bound - 2;
+  const E = CITY.bound - 2, EZ = (CITY.boundZ ?? CITY.bound) - 2;
   const dashPos = [];
-  for (const x of CITY.roadXs) for (let z = -E; z <= E; z += 5) if (!CITY.roadZs.some((rz) => Math.abs(rz - z) < 7)) dashPos.push([x, z, 0]);
+  for (const x of CITY.roadXs) for (let z = -EZ; z <= EZ; z += 5) if (!CITY.roadZs.some((rz) => Math.abs(rz - z) < 7)) dashPos.push([x, z, 0]);
   for (const z of CITY.roadZs) for (let x = -E; x <= E; x += 5) if (!CITY.roadXs.some((rx) => Math.abs(rx - x) < 7)) dashPos.push([x, z, Math.PI / 2]);
   const crossPos = [];
   for (const x of CITY.roadXs) for (const z of CITY.roadZs) for (let k = -2.8; k <= 2.81; k += 1.4) {
@@ -72,6 +74,7 @@ export function buildCity(scene, collision, { preset, spurs, market }) {
   for (const [bx, bz] of DISTRICTS.centralPark || []) buildCentralPark(scene, collision, city, { grass, shadows, bx, bz, trees: extraTrees });
   buildMetro(scene, collision, city, { shadows });
   buildSignals(scene, city, { shadows });
+  city.parkBlocks = DISTRICTS.parks;
   buildStreetProps(scene, collision, city, { shadows });
 
   // ---------- Buildings ----------
@@ -82,7 +85,7 @@ export function buildCity(scene, collision, { preset, spurs, market }) {
   if (show) [['suv', 0x2e86de], ['sports', 0xc0392b], ['ev', 0xf2f2ee]].forEach(([model, color], i) => {
     const v = vehicleMesh(model, color);
     const x = show.x - 9 + i * 9, z = show.z - show.d / 2 - 4.2;
-    v.mesh.position.set(x, 0.25, z); v.mesh.rotation.y = 0.5; v.mesh.userData.body.castShadow = shadows; scene.add(v.mesh);
+    dyn(v.mesh); v.mesh.position.set(x, 0.25, z); v.mesh.rotation.y = 0.5; v.mesh.userData.body.castShadow = shadows; scene.add(v.mesh);
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.25, 24), new THREE.MeshLambertMaterial({ color: 0x2a2d33 }));
     plinth.position.set(x, 0.125, z); scene.add(plinth);
     collision.addCircle(x, z, 2.9); city.noTrees = [...(city.noTrees || []), [x, z]];
@@ -94,7 +97,7 @@ export function buildCity(scene, collision, { preset, spurs, market }) {
   const nearBuilding = (x, z, m) => BUILDINGS.some((b) => Math.abs(x - b.x) < b.w / 2 + m && Math.abs(z - b.z) < b.d / 2 + m);
   const clearOf = (x, z) => !(city.noTrees || []).some(([px, pz]) => Math.hypot(px - x, pz - z) < 4.2);
   const treePts = extraTrees.filter(([x, z]) => clearOf(x, z) && !nearBuilding(x, z, 1.2));
-  for (const bx of B) for (const bz of B) {
+  for (const bx of B) for (const bz of BZ) {
     if (bx === 0 && bz === 0) continue;
     for (let t = -17; t <= 17; t += 6.8) {
       for (const [x, z] of [[bx + t, bz - 18.4], [bx + t, bz + 18.4], [bx - 18.4, bz + t], [bx + 18.4, bz + t]]) {
@@ -105,24 +108,26 @@ export function buildCity(scene, collision, { preset, spurs, market }) {
     }
   }
   const outerPts = [];
-  const R = CITY.bound + 6;
-  for (let k = -R; k <= R; k += 7) for (const [x, z] of [[k, -R], [k, R], [-R, k], [R, k]]) outerPts.push([x + Math.random() * 2, z + Math.random() * 2]);
+  const R = CITY.bound + 6, RZ = (CITY.boundZ ?? CITY.bound) + 6;
+  for (let k = -R; k <= R; k += 7) outerPts.push([k + Math.random() * 2, -RZ + Math.random() * 2], [k + Math.random() * 2, RZ + Math.random() * 2]);
+  for (let k = -RZ; k <= RZ; k += 7) outerPts.push([-R + Math.random() * 2, k + Math.random() * 2], [R + Math.random() * 2, k + Math.random() * 2]);
   const scales = addTrees(scene, [...treePts, ...outerPts], shadows);
   treePts.forEach(([x, z], i) => { collision.addCircle(x, z, 0.45); collision.addSphere(x, 2.9 * scales[i], z, 1.25 * scales[i]); });
 
   const lampPts = [];
-  for (const bx of B) for (const bz of B) for (const sx of [-1, 1]) for (const sz of [-1, 1]) lampPts.push([bx + sx * 19, bz + sz * 19]);
+  for (const bx of B) for (const bz of BZ) for (const sx of [-1, 1]) for (const sz of [-1, 1]) lampPts.push([bx + sx * 19, bz + sz * 19]);
   city.lampMat = addLamps(scene, lampPts, shadows);
   for (const [x, z] of lampPts) collision.addCircle(x, z, 0.2);
 
   // Low hedge marking the city edge
   const hedgeMat = new THREE.MeshLambertMaterial({ color: 0x3e6a33 });
-  const he = CITY.bound + 0.6, hl = he * 2 + 2;
-  for (const [x, z, w, d] of [[0, -he, hl, 1.6], [0, he, hl, 1.6], [-he, 0, 1.6, hl], [he, 0, 1.6, hl]]) {
+  const he = CITY.bound + 0.6, hz = (CITY.boundZ ?? CITY.bound) + 0.6;
+  for (const [x, z, w, d] of [[0, -hz, he * 2 + 2, 1.6], [0, hz, he * 2 + 2, 1.6], [-he, 0, 1.6, hz * 2 + 2], [he, 0, 1.6, hz * 2 + 2]]) {
     const h = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), hedgeMat);
     h.position.set(x, 0.55, z); h.castShadow = shadows; h.receiveShadow = shadows;
     scene.add(h);
   }
+  city.mergeStats = mergeStatic(scene, scene.children.filter((c) => !before.has(c)), new Set([...city.nightMats, city.lampMat].filter(Boolean)));
   return city;
 }
 
@@ -205,7 +210,7 @@ function buildStadium(scene, collision, city, { bx, bz, shadows }) {
   pitch.position.set(bx, 0.12, bz); pitch.scale.z = 0.8; scene.add(pitch);
   const roof = new THREE.Mesh(new THREE.TorusGeometry(17, 0.6, 6, 40), new THREE.MeshLambertMaterial({ color: 0xd4a846, emissive: 0xd4a846, emissiveIntensity: 0.3 }));
   roof.rotation.x = Math.PI / 2; roof.position.set(bx, 12.2, bz); roof.scale.y = 0.8; scene.add(roof);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), new THREE.MeshBasicMaterial({ map: signTexture('FINVORA STADIUM', 0xd4a846, 'HOME OF THE FINVORA LEAGUE', (14) / (3.5)), side: THREE.DoubleSide }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), new THREE.MeshBasicMaterial({ map: signTexture('ORIGIN STADIUM', 0xd4a846, 'HOME OF THE ORIGIN LEAGUE', (14) / (3.5)), side: THREE.DoubleSide }));
   sign.position.set(bx, 15, bz - 14.8); scene.add(sign);
   collision.addBox(bx, bz, 36, 29, 12);
 }
@@ -352,9 +357,9 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
       const crownY = P + s1h + s2h;
       add(new THREE.Mesh(new THREE.CylinderGeometry(s2w * 0.42, s2w * 0.55, 8, 4, 1).rotateY(Math.PI / 4), accentMat), 0, crownY + 4, -b.d * 0.08);
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.4, 14, 6), new THREE.MeshLambertMaterial({ color: 0xd9d9d9 })), 0, crownY + 15, -b.d * 0.08);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4040 })); tip.position.set(0, crownY + 22.2, -b.d * 0.08); group.add(tip);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4040 })); tip.position.set(0, crownY + 22.2, -b.d * 0.08); group.add(dyn(tip));
       city.animated.push((dt, t) => { tip.visible = Math.sin(t * 3) > 0; });
-      const podSign = new THREE.Mesh(new THREE.PlaneGeometry(16, 1.9), new THREE.MeshBasicMaterial({ map: signTexture('ACCOFINTRA TOWER', b.accent, 'SERVICE HALL · 16 COUNTERS · OPEN 24 HOURS', (16) / (1.9)) }));
+      const podSign = new THREE.Mesh(new THREE.PlaneGeometry(16, 1.9), new THREE.MeshBasicMaterial({ map: signTexture('ACCOFINTRA TOWER', b.accent, 'SERVICE HALL · 15 COUNTERS · 2 CABINS · OPEN 24 HOURS', (16) / (1.9)) }));
       podSign.position.set(0, P - 1.4, b.d / 2 + 0.08); group.add(podSign);
       addLogos(group, { upperY: P + s1h + s2h * 0.5, half: [s2w / 2 + 0.06, s2d / 2 + 0.06], z0: -b.d * 0.08, size: Math.min(s2w, s2d) * 0.8, frontY: P + s1h * 0.12, frontZ: -b.d * 0.08 + s1d / 2 + 0.06 });
       b.tall = crownY + 22;
@@ -379,7 +384,7 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
       const crownY = P + 1.2 + sh;
       add(new THREE.Mesh(new THREE.BoxGeometry(sw + 4, top, sd + 4), new THREE.MeshLambertMaterial({ color: 0xbfb5a2 })), 0, crownY + top / 2, -1);
       add(new THREE.Mesh(new THREE.BoxGeometry(sw + 4.2, 1.2, sd + 4.2), dark), 0, crownY + 1.4, -1);
-      const nameSign = new THREE.Mesh(new THREE.PlaneGeometry(sw + 2, 4.2), new THREE.MeshBasicMaterial({ map: signTexture('STOCK EXCHANGE', b.accent, 'FINVORA · EST. 2026', (sw + 2) / (4.2)) }));
+      const nameSign = new THREE.Mesh(new THREE.PlaneGeometry(sw + 2, 4.2), new THREE.MeshBasicMaterial({ map: signTexture('STOCK EXCHANGE', b.accent, 'ORIGIN · EST. 2026', (sw + 2) / (4.2)) }));
       nameSign.position.set(0, crownY + 6, -1 + sd / 2 + 2.05); group.add(nameSign);
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 16, 6), new THREE.MeshLambertMaterial({ color: 0xbbbbbb })), 0, b.h + 8, -1);
       // LED ticker band on the podium
@@ -405,7 +410,7 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
       L.add(new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 2.4, 24), stone), 0, b.h + 1.2, -3);
       L.add(new THREE.Mesh(new THREE.SphereGeometry(5.2, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x5f8f7a })), 0, b.h + 2.4, -3);
       L.add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 2, 10), accentMat), 0, b.h + 8.4, -3);
-      const nm = new THREE.Mesh(new THREE.PlaneGeometry(fw * 0.7, 1.2), new THREE.MeshBasicMaterial({ map: signTexture('FINVORA BANK', b.accent, 'SINCE 2026 · DEPOSITS · LOANS · CARDS', (fw * 0.7) / (1.2)) }));
+      const nm = new THREE.Mesh(new THREE.PlaneGeometry(fw * 0.7, 1.2), new THREE.MeshBasicMaterial({ map: signTexture('ORIGIN BANK', b.accent, 'SINCE 2026 · DEPOSITS · LOANS · CARDS', (fw * 0.7) / (1.2)) }));
       L.add(nm, 0, b.h - 1.4, fd / 2 + 0.12);
       break;
     }
@@ -420,7 +425,7 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
       L.add(new THREE.Mesh(new THREE.BoxGeometry(fw + 3, 0.6, fd + 3), new THREE.MeshLambertMaterial({ color: 0x1b1f26 })), 0, b.h + 0.3, 0.6);
       L.add(new THREE.Mesh(new THREE.BoxGeometry(fw + 3.05, 0.25, fd + 3.05), accentMat), 0, b.h - 0.02, 0.6);
       [['sedan', 0xc0392b, -7], ['gt', 0x111111, 0], ['suv', 0xecf0f1, 7]].forEach(([m, c, x]) => { const v = vehicleMesh(m === 'gt' ? 'sports' : m, c); v.mesh.position.set(x, 0.3, -1); v.mesh.rotation.y = 0.6; L.group.add(v.mesh); });
-      const nm = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.6), new THREE.MeshBasicMaterial({ map: signTexture('FINVORA MOTORS', b.accent, 'NEW · EV · SCOOTERS', (14) / (1.6)) }));
+      const nm = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.6), new THREE.MeshBasicMaterial({ map: signTexture('ORIGIN MOTORS', b.accent, 'NEW · EV · SCOOTERS', (14) / (1.6)) }));
       L.add(nm, 0, b.h + 0.3, fd / 2 + 2.12);
       break;
     }
@@ -525,7 +530,7 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
         add(new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 1.2), new THREE.MeshLambertMaterial({ color: 0x9aa0a6 })), dx, 0.12, dz);
         collision.addCircle(b.x + dx, b.z + dz, 0.8);
       });
-      const top = new THREE.Mesh(new THREE.PlaneGeometry(along[0] * 0.8, 0.8), new THREE.MeshBasicMaterial({ map: signTexture('FUEL · CNG · EV', b.accent, 'FINVORA FUELS', (along[0] * 0.8) / (0.8)), side: THREE.DoubleSide }));
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(along[0] * 0.8, 0.8), new THREE.MeshBasicMaterial({ map: signTexture('FUEL · CNG · EV', b.accent, 'ORIGIN FUELS', (along[0] * 0.8) / (0.8)), side: THREE.DoubleSide }));
       const edge = (dir0[0] ? along[0] : along[1]) / 2 + 1.07; top.position.set(cx + dir0[0] * edge, 5.6, cz + dir0[1] * edge); top.rotation.y = Math.atan2(dir0[0], dir0[1]); group.add(top);
       city.fuelStation = { x: b.x + cx, z: b.z + cz };
       break;
@@ -554,7 +559,7 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(b.style === 'tower' ? 9 : 5, 0.18, b.style === 'tower' ? 4 : 2.2), new THREE.MeshLambertMaterial({ color: b.style === 'tower' ? 0xd4a846 : 0x1c1f24 }));
   canopy.position.set(0, door.position.y + 2.05, b.style === 'tower' ? 2 : 1.05); canopy.castShadow = shadows; doorGroup.add(canopy);
   if (b.style === 'house') { canopy.visible = false; frame.visible = false; }
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshBasicMaterial({ map: signTexture(b.short, b.accent, 'OPEN · FINVORA', (7) / (1.75)) }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshBasicMaterial({ map: signTexture(b.short, b.accent, 'OPEN · ORIGIN', (7) / (1.75)) }));
   sign.position.set(0, Math.min(b.h - 1.5, door.position.y + 3.6), b.style === 'glass' ? 0.75 : 0.25); // in front of glass fins
   if (b.style === 'classical' || b.style === 'bank') sign.position.set(0, 4.6, 4.2);
   if (b.style === 'bse') sign.position.set(0, 4.8, 4.3);
@@ -563,14 +568,19 @@ function buildBuilding(scene, collision, city, b, { win, shadows, market }) {
   doorGroup.add(sign);
 
   const dp = doorPoint(b);
-  const markerColor = 0xd4a846;
-  const marker = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: markerColor, transparent: true, opacity: 0.75, depthWrite: false }));
+  // door markers share two materials (so they merge into one mesh each) and pulse through the materials
+  if (!city.markerMats) {
+    const ring = new THREE.MeshBasicMaterial({ color: 0x3d9cf5, transparent: true, opacity: 0.75, depthWrite: false });
+    const glowM = new THREE.MeshBasicMaterial({ color: 0x3d9cf5, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
+    city.markerMats = { ring, glowM };
+    city.animated.push((dt, t) => { ring.opacity = 0.6 + (Math.sin(t * 3) + 1) * 0.15; glowM.opacity = 0.08 + (Math.sin(t * 3) + 1) * 0.04; });
+  }
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 28).rotateX(-Math.PI / 2), city.markerMats.ring);
   marker.position.set(dp.x, 0.12, dp.z);
   scene.add(marker);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 2.4, 20, 1, true), new THREE.MeshBasicMaterial({ color: markerColor, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 2.4, 20, 1, true), city.markerMats.glowM);
   beam.position.set(dp.x, 1.3, dp.z);
   scene.add(beam);
-  city.animated.push((dt, t) => { const s = 1 + Math.sin(t * 3) * 0.07; marker.scale.set(s, 1, s); beam.material.opacity = 0.08 + (Math.sin(t * 3) + 1) * 0.04; });
 
   const pad = b.style === 'classical' || b.style === 'bank' ? 1.6 : 0;
   if (b.style === 'house') { collision.addBox(b.x, b.z, b.w, b.d, b.h); }
@@ -643,7 +653,7 @@ function buildTowerPlaza(scene, collision, city, { grass, shadows }) {
   const gm = new THREE.MeshLambertMaterial({ map: grass }); grass.repeat.set(3, 3);
   for (const x of [-12.5, 12.5]) {
     const lawn = new THREE.Mesh(new THREE.PlaneGeometry(13, 6).rotateX(-Math.PI / 2), gm); lawn.position.set(x, 0.11, 16); lawn.receiveShadow = shadows; scene.add(lawn);
-    const pool = new THREE.Mesh(new THREE.BoxGeometry(9, 0.35, 3.2), new THREE.MeshLambertMaterial({ color: 0x3f8fb8, emissive: 0x0b2a3a })); pool.position.set(x, 0.18, 9.5); scene.add(pool);
+    const pool = new THREE.Mesh(new THREE.BoxGeometry(9, 0.35, 3.2), new THREE.MeshLambertMaterial({ color: 0x3f8fb8, emissive: 0x0b2a3a })); pool.position.set(x, 0.18, 9.5); scene.add(dyn(pool));
     const rim = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.4, 3.8), granite); rim.position.set(x, 0.12, 9.5); scene.add(rim);
     collision.addBox(x, 9.5, 9.6, 3.8, 0.5);
     city.animated.push((dt, t) => { pool.position.y = 0.18 + Math.sin(t * 2 + x) * 0.01; });
@@ -652,7 +662,7 @@ function buildTowerPlaza(scene, collision, city, { grass, shadows }) {
   const poleM = new THREE.MeshLambertMaterial({ color: 0xdedede });
   [[-7.5, 0xd4a846], [7.5, 0x2fbf71], [-9.5, 0x5aa9e6], [9.5, 0xe5534b]].forEach(([x, c]) => {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 9, 8), poleM); p.position.set(x, 4.5, 5.5); p.castShadow = shadows; scene.add(p);
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1, 6, 1), new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide })); f.position.set(x + 0.95, 8.3, 5.5); scene.add(f);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1, 6, 1), new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide })); f.position.set(x + 0.95, 8.3, 5.5); scene.add(dyn(f));
     city.animated.push((dt, t) => { const a = f.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const u = a.getX(i) + 0.9; a.setZ(i, Math.sin(t * 4 + u * 3 + x) * 0.12 * u); } a.needsUpdate = true; });
     collision.addCircle(x, 5.5, 0.2);
   });

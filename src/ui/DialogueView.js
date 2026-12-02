@@ -4,7 +4,7 @@ import { searchKB, KB, entriesFor, LEADER } from '../data/knowledge.js';
 import { npcById } from '../data/npcs.js';
 import { buildingById } from '../data/buildings.js';
 
-// Conversation panel. Scripted branches (1–4 / click / tap) plus, for FinVora's helpers,
+// Conversation panel. Scripted branches (1–4 / click / tap) plus, for Origin's helpers,
 // a box to type any money question. Questions are answered from the offline knowledge base;
 // if another helper is the specialist, the agent says so and offers to show where to find them.
 
@@ -19,7 +19,7 @@ export class DialogueView {
     Object.assign(this, { speaker, ctx, onLearn, onClose, agentId, onFind, onService });
     this.node = el(`<div class="glass dlg" role="dialog" aria-live="polite">
       <div class="dlg-head">
-        <div class="dlg-portrait" style="background:${hex(speaker.color || 0xd4a846)}">${esc(initials(speaker.name))}</div>
+        <div class="dlg-portrait" style="background:${hex(speaker.color || 0x3d9cf5)}">${esc(initials(speaker.name))}</div>
         <div style="flex:1;min-width:0"><div class="dlg-name">${esc(speaker.name)}</div><div class="dlg-role">${esc(speaker.role)}</div></div>
         <button class="close-x" aria-label="Leave conversation">✕</button>
       </div>
@@ -29,7 +29,7 @@ export class DialogueView {
         <div class="dlg-extra"></div>
         <div class="dlg-choices"></div>
       </div>
-      ${agentId ? `<form class="dlg-ask" autocomplete="off"><input class="fw-input" maxlength="160" placeholder="Type any money question…" aria-label="Ask a question"><button class="fw-btn primary" type="submit">Ask</button></form>` : ''}
+      ${agentId ? `<form class="dlg-ask" autocomplete="off"><input class="fw-input" maxlength="160" placeholder="${agentId === LEADER ? 'Ask me anything (AI chat)…' : 'Type any money question…'}" aria-label="Ask a question"><button class="fw-btn primary" type="submit">Ask</button></form>` : ''}
     </div>`);
     $(this.node, '.close-x').addEventListener('click', () => this.close());
     if (agentId) {
@@ -70,13 +70,14 @@ export class DialogueView {
 
   /** Free-text question answered from the knowledge base. */
   ask(question) {
+    if (this.agentId === LEADER && this.ctx && this.ctx.askAI) { this.ctx.askAI(question); return; }
     const hits = searchKB(question, this.agentId);
     const text = $(this.node, '.dlg-text');
     const extra = $(this.node, '.dlg-extra');
     extra.innerHTML = '';
     const youAsked = `<div class="dlg-q">You asked: “${esc(question)}”</div>`;
     if (!hits.length) {
-      text.innerHTML = `${youAsked}I'm not sure about that one. I can talk about the topics below, or try asking another FinVora helper.`;
+      text.innerHTML = `${youAsked}I'm not sure about that one. I can talk about the topics below, or try asking another Origin helper.`;
       this._learn(null);
       const own = entriesFor(this.agentId).slice(0, 4);
       extra.innerHTML = `<div class="chips">${own.map((e) => `<button class="chip" data-q="${esc(e.q)}">${esc(e.q)}</button>`).join('')}</div>`;

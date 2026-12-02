@@ -22,7 +22,7 @@ function isSecretKey(k) {
 
 if (cloudConfigured && isSecretKey(key)) {
   // Fail loudly rather than ship a secret key to every visitor.
-  throw new Error('FinVora: a Supabase secret/service-role key was supplied to the frontend. Use the publishable (anon) key.');
+  throw new Error('Origin: a Supabase secret/service-role key was supplied to the frontend. Use the publishable (anon) key.');
 }
 
 // Read auth redirect hints before the client consumes the URL fragment.

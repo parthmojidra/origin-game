@@ -89,7 +89,7 @@ describe('buildings', () => {
     for (const b of BUILDINGS) used.add(key(CITY.blocks.reduce((a, v) => (Math.abs(v - b.x) < Math.abs(a - b.x) ? v : a)), CITY.blocks.reduce((a, v) => (Math.abs(v - b.z) < Math.abs(a - b.z) ? v : a))));
     for (const list of Object.values(DISTRICTS)) for (const [x, z] of list) { expect(used.has(key(x, z)), key(x, z)).toBe(false); used.add(key(x, z)); }
     used.add('0,0');
-    expect(used.size).toBe(CITY.blocks.length ** 2);
+    expect(used.size).toBe(CITY.blocks.length * CITY.blocksZ.length);
   });
   it('fits every footprint inside its block with sidewalk to spare', () => {
     for (const b of BUILDINGS) {

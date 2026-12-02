@@ -124,13 +124,15 @@ export function vehicleMesh(kind, color) {
 
 let logoTex = null, logoMat = null;
 /** AccoFinTra logo decals on both doors and the bonnet of the company car. */
-export function brandVehicle(group, L, W, { doorY = 0.6, bonnetY = 0.836 } = {}) {
+/** AccoFinTra logo on the white roof of the player's coupe, facing up and readable from the chase camera. */
+export function brandVehicle(group, L, W, { roofY = 1.372, roofZ = -0.35, size = 1.3 } = {}) {
   if (typeof document === 'undefined') return group;
   logoTex ||= new THREE.TextureLoader().load(logoUrl, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; });
-  logoTex.colorSpace = THREE.SRGBColorSpace; logoTex.anisotropy = 4;
+  logoTex.colorSpace = THREE.SRGBColorSpace; logoTex.anisotropy = 8;
   logoMat ||= new THREE.MeshStandardMaterial({ map: logoTex, roughness: 0.35, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const s of [-1, 1]) { const d = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), logoMat); d.position.set(s * (W / 2 + 0.012), doorY, -0.15); d.rotation.y = s * Math.PI / 2; group.add(d); }
-  const hood = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), logoMat); hood.rotation.x = -Math.PI / 2; hood.position.set(0, bonnetY, L / 2 - 0.62); group.add(hood);
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateZ(Math.PI).rotateX(-Math.PI / 2), logoMat);
+  roof.position.set(0, roofY, roofZ); group.add(roof);
+  return group;
 }
 
 export class Traffic {

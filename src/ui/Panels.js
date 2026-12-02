@@ -1,3 +1,4 @@
+import { toggleFullscreen } from './HUD.js';
 import { el, esc, $, $$, hex } from './dom.js';
 import { service, serviceTitle } from './Services.js';
 import { BUILDINGS, DISTRICTS } from '../data/buildings.js';
@@ -45,7 +46,7 @@ export class Panels {
       <div class="panel-body">
         <div data-svc></div>
         ${b.desk || helpers.length ? `<div class="section-h">People here</div><div class="chips" data-people>${b.desk ? '<button class="chip" data-desk>Help desk</button>' : ''}${helpers.map((h) => `<button class="chip" data-h="${h.id}">${b.counter ? 'Talk to ' : ''}${esc(h.name)}${h.name !== h.role ? ` · ${esc(h.role)}` : ''} ${b.counter ? '💬' : '⌖'}</button>`).join('')}</div>` : ''}
-        <div class="disclaimer">FinVora is an educational simulation. All money is virtual and every price is simulated. Your transaction history is permanent: it cannot be edited or deleted. Nothing here is financial advice.</div>
+        <div class="disclaimer">Origin is an educational simulation. All money is virtual and every price is simulated. Your transaction history is permanent: it cannot be edited or deleted. Nothing here is financial advice.</div>
       </div>
     </div>`);
     const m = this._modal(inner, { onClose });
@@ -137,7 +138,7 @@ export class Panels {
   // ---------------------------------------------------------------- welcome (first login)
   welcome(profile, onStart) {
     const inner = el(`<div style="display:contents">
-      <div class="panel-head"><div><div class="auth-kicker">Welcome to FinVora</div><div class="panel-title">Hello, ${esc(profile.fullName.split(' ')[0])}</div></div></div>
+      <div class="panel-head"><div><div class="auth-kicker">Welcome to Origin</div><div class="panel-title">Hello, ${esc(profile.fullName.split(' ')[0])}</div></div></div>
       <div class="panel-body">
         <p>Your player ID is <b style="font-family:var(--fw-mono);color:var(--fw-gold-2)">${esc(profile.playerCode)}</b>. Your virtual wallet has been opened with:</p>
         <div class="stat"><div class="k">Virtual wallet · simulated money</div><div class="v" style="color:var(--fw-gold-2)">${formatINR(profile.wallet.available)}</div></div>
@@ -146,7 +147,7 @@ export class Panels {
         <button class="fw-btn primary block" data-go>Enter the city</button>
       </div></div>`);
     this._modal(inner, { narrow: true, onClose: onStart });
-    $(inner, '[data-go]').addEventListener('click', () => this.close());
+    $(inner, '[data-go]').addEventListener('click', () => { if (document.body.classList.contains('touch') && !document.fullscreenElement && !document.webkitFullscreenElement) toggleFullscreen(null); this.close(); });
   }
 
   info(title, html, onClose) {
@@ -168,14 +169,14 @@ export class Panels {
     const tx = (x) => (x + HALF) * s, tz = (z) => (z + HALF) * s;
     const draw = () => {
       g.fillStyle = '#1a2a1a'; g.fillRect(0, 0, W, W);
-      g.fillStyle = '#2b2f36'; g.fillRect(tx(-CITY.bound + 1), tz(-CITY.bound + 1), (CITY.bound - 1) * 2 * s, (CITY.bound - 1) * 2 * s);
-      for (const bx of CITY.blocks) for (const bz of CITY.blocks) { const park = (bx === 0 && bz === 0) || (DISTRICTS.centralPark || []).some(([x, z]) => x === bx && z === bz) || DISTRICTS.parks.some(([x, z]) => x === bx && z === bz); const home = DISTRICTS.residential.some(([x, z]) => x === bx && z === bz); const biz = DISTRICTS.business.some(([x, z]) => x === bx && z === bz); const lake = DISTRICTS.lake.some(([x, z]) => x === bx && z === bz); g.fillStyle = lake ? '#2f6f94' : park ? '#36572f' : home ? '#4a4438' : biz ? '#3d4a5a' : '#3a3f47'; g.fillRect(tx(bx - 21.5), tz(bz - 21.5), 43 * s, 43 * s); const lbl = home ? 'HOMES' : biz ? 'OFFICES' : lake ? 'LAKE' : DISTRICTS.stadium.some(([x, z]) => x === bx && z === bz) ? 'STADIUM' : ''; if (lbl) { g.fillStyle = '#9b8f78'; g.font = `600 ${Math.max(8, s * 4)}px system-ui`; g.textAlign = 'center'; g.fillText(lbl, tx(bx), tz(bz)); } }
+      g.fillStyle = '#2b2f36'; g.fillRect(tx(-CITY.bound + 1), tz(-CITY.boundZ + 1), (CITY.bound - 1) * 2 * s, (CITY.boundZ - 1) * 2 * s);
+      for (const bx of CITY.blocks) for (const bz of (CITY.blocksZ || CITY.blocks)) { const park = (bx === 0 && bz === 0) || (DISTRICTS.centralPark || []).some(([x, z]) => x === bx && z === bz) || DISTRICTS.parks.some(([x, z]) => x === bx && z === bz); const home = DISTRICTS.residential.some(([x, z]) => x === bx && z === bz); const biz = DISTRICTS.business.some(([x, z]) => x === bx && z === bz); const lake = DISTRICTS.lake.some(([x, z]) => x === bx && z === bz); g.fillStyle = lake ? '#2f6f94' : park ? '#36572f' : home ? '#4a4438' : biz ? '#3d4a5a' : '#3a3f47'; g.fillRect(tx(bx - 21.5), tz(bz - 21.5), 43 * s, 43 * s); const lbl = home ? 'HOMES' : biz ? 'OFFICES' : lake ? 'LAKE' : DISTRICTS.stadium.some(([x, z]) => x === bx && z === bz) ? 'STADIUM' : ''; if (lbl) { g.fillStyle = '#9b8f78'; g.font = `600 ${Math.max(8, s * 4)}px system-ui`; g.textAlign = 'center'; g.fillText(lbl, tx(bx), tz(bz)); } }
       g.fillStyle = '#e0b860'; g.font = `700 ${s * 3}px system-ui`; for (const [bx, bz] of DISTRICTS.bazaar) g.fillText('BAZAAR', tx(bx), tz(bz));
       for (const b of BUILDINGS) {
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillStyle = '#8a6d2c';
         g.fillRect(tx(b.x - b.w / 2), tz(b.z - b.d / 2), b.w * s, b.d * s);
-        if (waypoint?.id === b.id) { g.strokeStyle = '#f0c868'; g.lineWidth = 4; g.strokeRect(tx(b.x - b.w / 2), tz(b.z - b.d / 2), b.w * s, b.d * s); }
+        if (waypoint?.id === b.id) { g.strokeStyle = '#8fcbff'; g.lineWidth = 4; g.strokeRect(tx(b.x - b.w / 2), tz(b.z - b.d / 2), b.w * s, b.d * s); }
         g.fillStyle = '#ecebe6';
         let fs = Math.max(9, s * 2.6); g.font = `700 ${fs}px system-ui`;
         while (g.measureText(b.short).width > b.w * s - 4 && fs > 7) { fs -= 0.5; g.font = `700 ${fs}px system-ui`; }
@@ -184,10 +185,10 @@ export class Panels {
         else g.fillText(b.short, tx(b.x), tz(b.z));
       }
       g.fillStyle = '#9ce8be'; g.font = `700 ${s * 3}px system-ui`; g.fillText('COMPOUND SQUARE', tx(0), tz(-14));
-      if (route && route.length > 1) { g.strokeStyle = '#f0c868'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); route.forEach((p, i) => (i ? g.lineTo(tx(p.x), tz(p.z)) : g.moveTo(tx(p.x), tz(p.z)))); g.stroke(); }
+      if (route && route.length > 1) { g.strokeStyle = '#8fcbff'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); route.forEach((p, i) => (i ? g.lineTo(tx(p.x), tz(p.z)) : g.moveTo(tx(p.x), tz(p.z)))); g.stroke(); }
       for (const n of npcs) if (n.keyNpc) { g.fillStyle = '#2fbf71'; g.beginPath(); g.arc(tx(n.pos.x), tz(n.pos.z), 5, 0, 7); g.fill(); }
       g.save(); g.translate(tx(player.pos.x), tz(player.pos.z)); g.rotate(Math.PI - player.yaw);
-      g.fillStyle = '#f0c868'; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 8); g.lineTo(0, 3); g.lineTo(-8, 8); g.closePath(); g.fill(); g.restore();
+      g.fillStyle = '#8fcbff'; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 8); g.lineTo(0, 3); g.lineTo(-8, 8); g.closePath(); g.fill(); g.restore();
     };
     draw();
     cv.addEventListener('pointerdown', (e) => {
@@ -204,7 +205,7 @@ export class Panels {
   menu(ctx, tab = 'settings') {
     const tabs = [['settings', 'Settings'], ['journal', 'Journal'], ['controls', 'Controls'], ['account', 'Account']];
     const inner = el(`<div style="display:contents">
-      <div class="panel-head"><div><div class="auth-kicker">Paused</div><div class="panel-title">FIN<span style="color:var(--fw-gold)">VORA</span></div></div><button class="close-x" data-close aria-label="Resume">✕</button></div>
+      <div class="panel-head"><div><div class="auth-kicker">Paused</div><div class="panel-title"><span class="origin-logo" role="img" aria-label="ORIGIN"></span></div></div><button class="close-x" data-close aria-label="Resume">✕</button></div>
       <div class="menu-tabs">${tabs.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div>
       <div class="panel-body" data-body></div>
       <div style="padding:0 1.15rem 1.1rem"><button class="fw-btn primary block" data-close>Resume</button></div>
@@ -249,14 +250,15 @@ export class Panels {
   _tab_journal(ctx) {
     const items = ctx.journal;
     return el(`<div>
-      <p class="muted" style="margin-top:0">Ideas you have picked up talking to people around FinVora. ${items.length} discovered so far.</p>
+      <p class="muted" style="margin-top:0">Ideas you have picked up talking to people around Origin. ${items.length} discovered so far.</p>
       ${items.length ? items.slice().reverse().map((i) => `<div class="journal-item"><b>${esc(i.title)}</b><div style="font-size:.9rem;margin-top:.25rem">${esc(i.summary)}</div><div class="muted" style="font-size:.75rem;margin-top:.3rem">From ${esc(i.from)}</div></div>`).join('')
         : '<div class="journal-item">Nothing yet. Walk up to anyone with a name tag and talk to them.</div>'}
     </div>`);
   }
 
-  _tab_controls() {
-    return el(`<div>
+  _tab_controls(ctx) {
+    const node = el(`<div>
+      <div class="card-in" style="margin-bottom:.8rem;display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>New here?</b><div class="small muted">Watch the how-to-play demo and take the guided city tour again.</div></div><button class="fw-btn primary sm" data-demo>Replay the demo</button></div>
       <div class="section-h" style="margin-top:0">Keyboard and mouse</div>
       <div class="kbd-grid">
         <kbd>W A S D</kbd><span>Move (arrow keys also work)</span>
@@ -279,6 +281,8 @@ export class Panels {
         <kbd>RUN</kbd><span>Toggle running</span>
       </div>
     </div>`);
+    node.querySelector('[data-demo]').addEventListener('click', () => { this.close(); ctx?.onReplayDemo?.(); });
+    return node;
   }
 
   _tab_account(ctx) {
@@ -296,7 +300,7 @@ export class Panels {
       <div class="section-h">Display name</div>
       <div style="display:flex;gap:.5rem"><input class="fw-input" data-name maxlength="80" value="${esc(p.fullName)}"><button class="fw-btn" data-savename>Save</button></div>
       <div class="section-h">Password</div>
-      <button class="fw-btn block" data-reset>Email me a password reset link</button>` : `<p class="muted" style="font-size:.88rem">You are playing as a guest. Your progress is saved in this browser on this device. Optional accounts for playing across devices will come once FinVora is online.</p>`}
+      <button class="fw-btn block" data-reset>Email me a password reset link</button>` : `<p class="muted" style="font-size:.88rem">You are playing as a guest. Your progress is saved in this browser on this device. Optional accounts for playing across devices will come once Origin is online.</p>`}
       <div data-msg></div>
       <div class="section-h">Session</div>
       <button class="fw-btn block" data-logout style="border-color:rgba(229,83,75,.45);color:#ffb1ab">${p.mode === 'cloud' ? 'Save and log out' : 'Save and return to the start screen'}</button>
